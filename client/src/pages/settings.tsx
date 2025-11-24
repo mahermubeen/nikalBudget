@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
@@ -14,17 +15,31 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { currencies } from "@/lib/currency";
-import { Loader2, ArrowLeft } from "lucide-react";
+import { Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { isUnauthorizedError } from "@/lib/authUtils";
 
 export default function Settings() {
   const [, navigate] = useLocation();
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
+
+  // Profile information states
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [selectedCurrency, setSelectedCurrency] = useState<string>('PKR');
+
+  // Password change states
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -42,10 +57,46 @@ export default function Settings() {
 
   // Load user settings
   useEffect(() => {
-    if (user?.currencyCode) {
-      setSelectedCurrency(user.currencyCode);
+    if (user) {
+      setFirstName(user.firstName || "");
+      setLastName(user.lastName || "");
+      setEmail(user.email || "");
+      setPhoneNumber(user.phoneNumber || "");
+      setSelectedCurrency(user.currencyCode || 'PKR');
     }
   }, [user]);
+
+  // Update profile mutation
+  const updateProfile = useMutation({
+    mutationFn: async (data: { firstName: string; lastName: string; email: string; phoneNumber: string }) => {
+      await apiRequest('PATCH', '/api/settings/profile', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      toast({
+        title: "Profile Updated",
+        description: "Your profile has been updated successfully.",
+      });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update profile. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
   // Update currency mutation
   const updateCurrency = useMutation({
@@ -79,8 +130,103 @@ export default function Settings() {
     },
   });
 
-  const handleSave = () => {
+  // Change password mutation
+  const changePassword = useMutation({
+    mutationFn: async (data: { currentPassword: string; newPassword: string }) => {
+      await apiRequest('POST', '/api/settings/change-password', data);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Password Changed",
+        description: "Your password has been changed successfully.",
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to change password. Please check your current password and try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSaveProfile = () => {
+    if (!firstName.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "First name is required",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!email.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "Email is required",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    updateProfile.mutate({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: email.trim(),
+      phoneNumber: phoneNumber.trim(),
+    });
+  };
+
+  const handleSaveCurrency = () => {
     updateCurrency.mutate(selectedCurrency);
+  };
+
+  const handleChangePassword = () => {
+    if (!currentPassword) {
+      toast({
+        title: "Validation Error",
+        description: "Current password is required",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      toast({
+        title: "Validation Error",
+        description: "New password must be at least 6 characters long",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      toast({
+        title: "Validation Error",
+        description: "Passwords don't match",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    changePassword.mutate({
+      currentPassword,
+      newPassword,
+    });
   };
 
   const handleLogout = () => {
@@ -97,10 +243,18 @@ export default function Settings() {
 
   if (!user) return null;
 
+  const isProfileChanged =
+    firstName !== (user.firstName || "") ||
+    lastName !== (user.lastName || "") ||
+    email !== (user.email || "") ||
+    phoneNumber !== (user.phoneNumber || "");
+
+  const isCurrencyChanged = selectedCurrency !== user.currencyCode;
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header onLogout={handleLogout} showSettings={false} />
-      
+
       <main className="flex-1 container mx-auto px-4 py-8 max-w-2xl">
         <div className="space-y-6">
           <div>
@@ -119,27 +273,75 @@ export default function Settings() {
             </p>
           </div>
 
-          {/* Account Info */}
+          {/* Account Information */}
           <Card>
             <CardHeader>
               <CardTitle>Account Information</CardTitle>
-              <CardDescription>Your account details</CardDescription>
+              <CardDescription>Update your personal details</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <Label>Email</Label>
-                <p className="text-sm text-muted-foreground mt-1" data-testid="text-user-email">
-                  {user.email || 'Not provided'}
-                </p>
-              </div>
-              {(user.firstName || user.lastName) && (
-                <div>
-                  <Label>Name</Label>
-                  <p className="text-sm text-muted-foreground mt-1" data-testid="text-user-name">
-                    {[user.firstName, user.lastName].filter(Boolean).join(' ')}
-                  </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="firstName">First Name *</Label>
+                  <Input
+                    id="firstName"
+                    type="text"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="John"
+                    className="h-12"
+                    data-testid="input-first-name"
+                  />
                 </div>
-              )}
+                <div className="space-y-2">
+                  <Label htmlFor="lastName">Last Name</Label>
+                  <Input
+                    id="lastName"
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Doe"
+                    className="h-12"
+                    data-testid="input-last-name"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="email">Email *</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="h-12"
+                  data-testid="input-email"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="phoneNumber">Phone Number</Label>
+                <Input
+                  id="phoneNumber"
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  placeholder="+92 300 1234567"
+                  className="h-12"
+                  data-testid="input-phone-number"
+                />
+              </div>
+
+              <Button
+                onClick={handleSaveProfile}
+                disabled={updateProfile.isPending || !isProfileChanged}
+                className="w-full sm:w-auto h-12"
+                data-testid="button-save-profile"
+              >
+                {updateProfile.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Save Changes
+              </Button>
             </CardContent>
           </Card>
 
@@ -163,8 +365,8 @@ export default function Settings() {
                   </SelectTrigger>
                   <SelectContent>
                     {currencies.map((currency) => (
-                      <SelectItem 
-                        key={currency.code} 
+                      <SelectItem
+                        key={currency.code}
                         value={currency.code}
                         data-testid={`option-currency-${currency.code}`}
                       >
@@ -176,8 +378,8 @@ export default function Settings() {
               </div>
 
               <Button
-                onClick={handleSave}
-                disabled={updateCurrency.isPending || selectedCurrency === user.currencyCode}
+                onClick={handleSaveCurrency}
+                disabled={updateCurrency.isPending || !isCurrencyChanged}
                 className="w-full sm:w-auto h-12"
                 data-testid="button-save-currency"
               >
@@ -187,7 +389,109 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          {/* Logout */}
+          {/* Change Password */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Change Password</CardTitle>
+              <CardDescription>
+                Update your password to keep your account secure
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="currentPassword">Current Password</Label>
+                <div className="relative">
+                  <Input
+                    id="currentPassword"
+                    type={showCurrentPassword ? "text" : "password"}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="h-12 pr-10"
+                    data-testid="input-current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    tabIndex={-1}
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="newPassword">New Password</Label>
+                <div className="relative">
+                  <Input
+                    id="newPassword"
+                    type={showNewPassword ? "text" : "password"}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className="h-12 pr-10"
+                    data-testid="input-new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    tabIndex={-1}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                <div className="relative">
+                  <Input
+                    id="confirmPassword"
+                    type={showConfirmPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="h-12 pr-10"
+                    data-testid="input-confirm-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    tabIndex={-1}
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <Button
+                onClick={handleChangePassword}
+                disabled={changePassword.isPending || !currentPassword || !newPassword || !confirmPassword}
+                className="w-full sm:w-auto h-12"
+                data-testid="button-change-password"
+              >
+                {changePassword.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Change Password
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Account Actions */}
           <Card>
             <CardHeader>
               <CardTitle>Account Actions</CardTitle>

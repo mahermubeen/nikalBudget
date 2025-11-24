@@ -41,6 +41,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Settings - Update profile
+  app.patch('/api/settings/profile', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = getUserId(req);
+      const { firstName, lastName, email, phoneNumber } = req.body;
+
+      if (!firstName || !email) {
+        return res.status(400).json({ message: "First name and email are required" });
+      }
+
+      await storage.updateUserProfile(userId, {
+        firstName,
+        lastName,
+        email,
+        phoneNumber,
+      });
+
+      res.json({ message: "Profile updated successfully" });
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      res.status(500).json({ message: "Failed to update profile" });
+    }
+  });
+
   // Credit Cards - Get all
   app.get('/api/cards', isAuthenticated, async (req: any, res) => {
     try {

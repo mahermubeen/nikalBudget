@@ -305,6 +305,70 @@ export async function setupAuth(app: Express) {
     }
   });
 
+  // Change password endpoint (for logged-in users)
+  app.post("/api/settings/change-password", async (req: any, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ message: "Current password and new password are required" });
+      }
+
+      if (newPassword.length < 6) {
+        return res.status(400).json({ message: "New password must be at least 6 characters long" });
+      }
+
+      // Get user from session
+      const sessionUser = req.session?.user;
+      if (!sessionUser || !sessionUser.email) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Verify current password by attempting to sign in
+      const { data: signInData, error: signInError } = await supabaseClient.auth.signInWithPassword({
+        email: sessionUser.email,
+        password: currentPassword,
+      });
+
+      if (signInError || !signInData.user) {
+        return res.status(400).json({ message: "Current password is incorrect" });
+      }
+
+      // Update to new password using the access token from sign-in
+      const supabaseUrl = process.env.SUPABASE_URL!;
+      const supabaseKey = process.env.SUPABASE_ANON_KEY!;
+      const supabaseWithToken = createClient(supabaseUrl, supabaseKey, {
+        global: {
+          headers: {
+            Authorization: `Bearer ${signInData.session.access_token}`
+          }
+        }
+      });
+
+      const { error: updateError } = await supabaseWithToken.auth.updateUser({
+        password: newPassword
+      });
+
+      if (updateError) {
+        console.error("Change password error:", updateError);
+        return res.status(400).json({ message: updateError.message || "Failed to change password" });
+      }
+
+      // Update session with new tokens
+      req.session.user = {
+        id: signInData.user.id,
+        email: signInData.user.email!,
+        accessToken: signInData.session.access_token,
+        refreshToken: signInData.session.refresh_token,
+      };
+
+      res.json({ message: "Password changed successfully" });
+    } catch (error: any) {
+      console.error("Change password error:", error);
+      res.status(500).json({ message: "Failed to change password" });
+    }
+  });
+
   // Legacy endpoints for compatibility
   app.get("/api/login", (req, res) => {
     res.status(400).json({

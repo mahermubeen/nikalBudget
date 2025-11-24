@@ -31,6 +31,7 @@ export const users = pgTable("users", {
   email: varchar("email").unique(),
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
+  phoneNumber: varchar("phone_number", { length: 20 }),
   profileImageUrl: varchar("profile_image_url"),
   currencyCode: varchar("currency_code", { length: 3 }).default('PKR').notNull(),
   createdAt: timestamp("created_at").defaultNow(),

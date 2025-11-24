@@ -29,7 +29,8 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
   updateUserCurrency(id: string, currencyCode: string): Promise<void>;
-  
+  updateUserProfile(id: string, data: { firstName: string; lastName: string; email: string; phoneNumber: string }): Promise<void>;
+
   // Credit card operations
   getCreditCards(userId: string): Promise<CreditCard[]>;
   createCreditCard(userId: string, card: InsertCreditCard): Promise<CreditCard>;
@@ -111,6 +112,19 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(users)
       .set({ currencyCode, updatedAt: new Date() })
+      .where(eq(users.id, id));
+  }
+
+  async updateUserProfile(id: string, data: { firstName: string; lastName: string; email: string; phoneNumber: string }): Promise<void> {
+    await db
+      .update(users)
+      .set({
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        phoneNumber: data.phoneNumber,
+        updatedAt: new Date()
+      })
       .where(eq(users.id, id));
   }
 
