@@ -20,6 +20,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { currencies } from "@/lib/currency";
 import { Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { isUnauthorizedError } from "@/lib/authUtils";
+import { PhoneInput } from "@/components/PhoneInput";
 
 export default function Settings() {
   const [, navigate] = useLocation();
@@ -183,6 +184,17 @@ export default function Settings() {
       return;
     }
 
+    // Basic email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      toast({
+        title: "Validation Error",
+        description: "Please enter a valid email address",
+        variant: "destructive",
+      });
+      return;
+    }
+
     updateProfile.mutate({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
@@ -322,13 +334,11 @@ export default function Settings() {
 
               <div className="space-y-2">
                 <Label htmlFor="phoneNumber">Phone Number</Label>
-                <Input
+                <PhoneInput
                   id="phoneNumber"
-                  type="tel"
                   value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  placeholder="+92 300 1234567"
-                  className="h-12"
+                  onChange={setPhoneNumber}
+                  placeholder="3001234567"
                   data-testid="input-phone-number"
                 />
               </div>
