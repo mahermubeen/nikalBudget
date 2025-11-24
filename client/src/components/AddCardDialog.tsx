@@ -20,6 +20,7 @@ interface AddCardDialogProps {
     firstStatementDate: string;
     billingCycleDays: number;
     totalLimit?: string;
+    availableLimit?: string;
   }) => void;
   onUpdate?: (id: string, data: {
     nickname: string;
@@ -31,6 +32,7 @@ interface AddCardDialogProps {
     firstStatementDate: string;
     billingCycleDays: number;
     totalLimit?: string;
+    availableLimit?: string;
   }) => void;
   initialData?: CreditCard | null;
   isPending?: boolean;
@@ -44,6 +46,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
   const [dueDate, setDueDate] = useState("");
   const [billingCycleDays, setBillingCycleDays] = useState("30");
   const [totalLimit, setTotalLimit] = useState("");
+  const [availableLimit, setAvailableLimit] = useState("");
 
   // Pre-fill form when editing, reset when adding new
   useEffect(() => {
@@ -52,6 +55,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
       setIssuer(initialData.issuer || "");
       setLast4(initialData.last4 || "");
       setTotalLimit(initialData.totalLimit || "");
+      setAvailableLimit(initialData.availableLimit || "");
       setBillingCycleDays(String(initialData.billingCycleDays || 30));
       // Use firstStatementDate if available, otherwise fallback to statementDay
       if (initialData.firstStatementDate) {
@@ -74,6 +78,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
       setDueDate("");
       setBillingCycleDays("30");
       setTotalLimit("");
+      setAvailableLimit("");
     }
   }, [open, initialData]);
 
@@ -105,6 +110,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
       firstStatementDate: statementDate,
       billingCycleDays: parseInt(billingCycleDays) || 30,
       totalLimit: totalLimit.trim() || undefined,
+      availableLimit: availableLimit.trim() || undefined,
     };
 
     if (initialData && onUpdate) {
@@ -241,7 +247,25 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
                 step="0.01"
               />
               <p className="text-xs text-muted-foreground">
-                Enter your card's total credit limit. Available limit = Total Limit - Total Due
+                Your card's total credit limit
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="availableLimit">Available Limit (Optional)</Label>
+              <Input
+                id="availableLimit"
+                type="number"
+                value={availableLimit}
+                onChange={(e) => setAvailableLimit(e.target.value)}
+                placeholder="200000"
+                className="h-12 font-mono"
+                data-testid="input-card-available-limit"
+                min="0"
+                step="0.01"
+              />
+              <p className="text-xs text-muted-foreground">
+                Current available limit for cash withdrawals
               </p>
             </div>
 

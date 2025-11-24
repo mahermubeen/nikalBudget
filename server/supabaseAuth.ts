@@ -217,6 +217,94 @@ export async function setupAuth(app: Express) {
     }
   });
 
+  // Forgot password endpoint
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      // Get the redirect URL from environment or use a default
+      const redirectTo = process.env.RESET_PASSWORD_URL || `${req.protocol}://${req.get('host')}/reset-password`;
+
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo,
+      });
+
+      if (error) {
+        console.error("Forgot password error:", error);
+        // Don't reveal if email exists for security
+        return res.json({
+          message: "If an account exists with this email, you will receive a password reset link."
+        });
+      }
+
+      res.json({
+        message: "If an account exists with this email, you will receive a password reset link."
+      });
+    } catch (error: any) {
+      console.error("Forgot password error:", error);
+      res.status(500).json({ message: "Failed to process password reset request" });
+    }
+  });
+
+  // Reset password endpoint
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { password, accessToken } = req.body;
+
+      if (!password) {
+        return res.status(400).json({ message: "Password is required" });
+      }
+
+      if (password.length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters long" });
+      }
+
+      if (!accessToken) {
+        return res.status(400).json({ message: "Access token is required" });
+      }
+
+      // Create a new Supabase client with the access token from the reset link
+      const supabaseUrl = process.env.SUPABASE_URL!;
+      const supabaseKey = process.env.SUPABASE_ANON_KEY!;
+      const supabaseWithToken = createClient(supabaseUrl, supabaseKey, {
+        global: {
+          headers: {
+            Authorization: `Bearer ${accessToken}`
+          }
+        }
+      });
+
+      // Update password using the authenticated client
+      const { data, error } = await supabaseWithToken.auth.updateUser({
+        password
+      });
+
+      if (error) {
+        console.error("Reset password error:", error);
+        return res.status(400).json({ message: error.message || "Failed to reset password" });
+      }
+
+      if (!data.user) {
+        return res.status(400).json({ message: "Failed to reset password" });
+      }
+
+      res.json({
+        message: "Password reset successful",
+        user: {
+          id: data.user.id,
+          email: data.user.email,
+        },
+      });
+    } catch (error: any) {
+      console.error("Reset password error:", error);
+      res.status(500).json({ message: "Failed to reset password" });
+    }
+  });
+
   // Legacy endpoints for compatibility
   app.get("/api/login", (req, res) => {
     res.status(400).json({
