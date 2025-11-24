@@ -18,6 +18,7 @@ declare global {
 
 // Initialize Supabase client
 let supabase: SupabaseClient | null = null;
+let supabaseAdmin: SupabaseClient | null = null;
 
 function getSupabaseClient() {
   if (supabase) return supabase;
@@ -32,6 +33,26 @@ function getSupabaseClient() {
 
   supabase = createClient(supabaseUrl, supabaseKey);
   return supabase;
+}
+
+function getSupabaseAdminClient() {
+  if (supabaseAdmin) return supabaseAdmin;
+
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseServiceKey) {
+    console.warn("⚠️  Supabase admin credentials not found - admin operations will fail");
+    return null;
+  }
+
+  supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false
+    }
+  });
+  return supabaseAdmin;
 }
 
 export function getSession() {
@@ -462,34 +483,29 @@ export function getUserId(req: any): string {
 
 // Helper to update user email in Supabase Auth
 export async function updateUserEmailInAuth(req: any, newEmail: string): Promise<void> {
-  const supabaseClient = getSupabaseClient();
+  const supabaseAdminClient = getSupabaseAdminClient();
 
   // Skip if in dev mode (no Supabase)
-  if (!supabaseClient) {
+  if (!supabaseAdminClient) {
     console.log("⚠️  Skipping Supabase email update in dev mode");
     return;
   }
 
   const sessionUser = req.session?.user;
-  if (!sessionUser?.accessToken) {
-    throw new Error("No access token available to update email");
+  if (!sessionUser?.id) {
+    throw new Error("No user ID available to update email");
   }
 
-  // Create a Supabase client with the user's access token
-  const supabaseUrl = process.env.SUPABASE_URL!;
-  const supabaseKey = process.env.SUPABASE_ANON_KEY!;
-  const supabaseWithToken = createClient(supabaseUrl, supabaseKey, {
-    global: {
-      headers: {
-        Authorization: `Bearer ${sessionUser.accessToken}`
-      }
-    }
-  });
+  console.log(`🔄 Updating email for user ${sessionUser.id} to ${newEmail}...`);
 
-  // Update email in Supabase Auth
-  const { data, error } = await supabaseWithToken.auth.updateUser({
-    email: newEmail
-  });
+  // Use admin client to update email WITHOUT confirmation
+  const { data, error } = await supabaseAdminClient.auth.admin.updateUserById(
+    sessionUser.id,
+    {
+      email: newEmail,
+      email_confirm: true  // Skip email confirmation
+    }
+  );
 
   if (error) {
     console.error("Error updating email in Supabase:", error);
