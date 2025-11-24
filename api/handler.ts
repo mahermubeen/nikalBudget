@@ -92,6 +92,30 @@ async function registerRoutes(app: express.Express) {
     }
   });
 
+  // Settings - Update profile
+  app.patch('/api/settings/profile', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = getUserId(req);
+      const { firstName, lastName, email, phoneNumber } = req.body;
+
+      if (!firstName || !email) {
+        return res.status(400).json({ message: "First name and email are required" });
+      }
+
+      await storage.updateUserProfile(userId, {
+        firstName,
+        lastName,
+        email,
+        phoneNumber,
+      });
+
+      res.json({ message: "Profile updated successfully" });
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      res.status(500).json({ message: "Failed to update profile" });
+    }
+  });
+
   // Credit Cards - Get all
   app.get('/api/cards', isAuthenticated, async (req: any, res) => {
     try {
@@ -103,48 +127,14 @@ async function registerRoutes(app: express.Express) {
       const year = req.query.year ? parseInt(req.query.year) : now.getFullYear();
       const month = req.query.month ? parseInt(req.query.month) : now.getMonth() + 1;
 
-      const cardsWithAvailableLimit = await Promise.all(cards.map(async (card) => {
-        // Get ALL statements for this card
-        const allStatements = await storage.getAllCardStatements(card.id);
-
-        // Filter statements whose due date falls EXACTLY in the current viewing month
-        const targetMonthStart = new Date(year, month - 1, 1);
-        const targetMonthEnd = new Date(year, month, 0, 23, 59, 59, 999);
-
-        const relevantStatements = allStatements.filter(stmt => {
-          const dueDate = new Date(stmt.dueDate + 'T00:00:00');
-          const isInMonth = dueDate >= targetMonthStart && dueDate <= targetMonthEnd;
-          return isInMonth && stmt.status === 'pending';
-        });
-
-        let totalDueAmount = 0;
-        for (const stmt of relevantStatements) {
-          totalDueAmount += parseFloat(stmt.totalDue);
-        }
-
-        const budget = await storage.getBudget(userId, year, month);
-        let cashOutAmount = 0;
-        if (budget) {
-          const incomes = await storage.getIncomes(budget.id);
-          const cashOutIncome = incomes.find(inc => inc.source === `Cash-out – ${card.nickname}`);
-          if (cashOutIncome) {
-            cashOutAmount = parseFloat(cashOutIncome.amount);
-          }
-        }
-
-        let availableLimit = card.totalLimit;
-        if (card.totalLimit) {
-          const totalLimitNum = parseFloat(card.totalLimit);
-          availableLimit = (totalLimitNum - totalDueAmount - cashOutAmount).toFixed(2);
-
-          console.log(`[CARD LIMIT] ${card.nickname}: limit=${totalLimitNum}, pending due=${totalDueAmount}, cash-out=${cashOutAmount}, available=${availableLimit}`);
-        }
-
+      const cardsWithAvailableLimit = cards.map((card) => {
+        // Use the stored availableLimit from the database
+        // Users can manually update this value when editing the card
         return {
           ...card,
-          availableLimit,
+          availableLimit: card.availableLimit || '0',
         };
-      }));
+      });
 
       res.json({ cards: cardsWithAvailableLimit });
     } catch (error) {
@@ -157,7 +147,7 @@ async function registerRoutes(app: express.Express) {
   app.post('/api/cards', isAuthenticated, async (req: any, res) => {
     try {
       const userId = getUserId(req);
-      const { nickname, issuer, last4, statementDay, dueDay, dayDifference, firstStatementDate, billingCycleDays, totalLimit } = req.body;
+      const { nickname, issuer, last4, statementDay, dueDay, dayDifference, firstStatementDate, billingCycleDays, totalLimit, availableLimit } = req.body;
 
       if (!nickname || !statementDay || !dueDay || dayDifference === undefined) {
         return res.status(400).json({ message: "Missing required fields" });
@@ -173,6 +163,7 @@ async function registerRoutes(app: express.Express) {
         firstStatementDate: firstStatementDate || undefined,
         billingCycleDays: billingCycleDays || 30,
         totalLimit,
+        availableLimit,
       });
 
       res.json({ card });
@@ -186,7 +177,7 @@ async function registerRoutes(app: express.Express) {
   app.patch('/api/cards/:id', isAuthenticated, async (req: any, res) => {
     try {
       const { id } = req.params;
-      const { nickname, issuer, last4, statementDay, dueDay, dayDifference, firstStatementDate, billingCycleDays, totalLimit } = req.body;
+      const { nickname, issuer, last4, statementDay, dueDay, dayDifference, firstStatementDate, billingCycleDays, totalLimit, availableLimit } = req.body;
 
       if (!nickname || !statementDay || !dueDay || dayDifference === undefined) {
         return res.status(400).json({ message: "Missing required fields" });
@@ -202,6 +193,7 @@ async function registerRoutes(app: express.Express) {
         firstStatementDate,
         billingCycleDays,
         totalLimit,
+        availableLimit,
       });
 
       res.json({ message: "Credit card updated successfully" });
