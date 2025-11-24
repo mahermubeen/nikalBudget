@@ -459,3 +459,47 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
 export function getUserId(req: any): string {
   return req.supabaseUser?.id || req.session?.user?.id;
 }
+
+// Helper to update user email in Supabase Auth
+export async function updateUserEmailInAuth(req: any, newEmail: string): Promise<void> {
+  const supabaseClient = getSupabaseClient();
+
+  // Skip if in dev mode (no Supabase)
+  if (!supabaseClient) {
+    console.log("⚠️  Skipping Supabase email update in dev mode");
+    return;
+  }
+
+  const sessionUser = req.session?.user;
+  if (!sessionUser?.accessToken) {
+    throw new Error("No access token available to update email");
+  }
+
+  // Create a Supabase client with the user's access token
+  const supabaseUrl = process.env.SUPABASE_URL!;
+  const supabaseKey = process.env.SUPABASE_ANON_KEY!;
+  const supabaseWithToken = createClient(supabaseUrl, supabaseKey, {
+    global: {
+      headers: {
+        Authorization: `Bearer ${sessionUser.accessToken}`
+      }
+    }
+  });
+
+  // Update email in Supabase Auth
+  const { data, error } = await supabaseWithToken.auth.updateUser({
+    email: newEmail
+  });
+
+  if (error) {
+    console.error("Error updating email in Supabase:", error);
+    throw error;
+  }
+
+  // Update session with new email
+  if (data.user) {
+    req.session.user.email = data.user.email!;
+  }
+
+  console.log(`✅ Email updated in Supabase Auth: ${newEmail}`);
+}

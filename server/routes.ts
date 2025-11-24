@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated, getUserId } from "./supabaseAuth";
+import { setupAuth, isAuthenticated, getUserId, updateUserEmailInAuth } from "./supabaseAuth";
 import { z } from "zod";
 import { db } from "./db";
 import { budgets } from "@shared/schema";
@@ -51,6 +51,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "First name and email are required" });
       }
 
+      // Get current user to check if email is changing
+      const currentUser = await storage.getUser(userId);
+      const emailChanged = currentUser?.email !== email;
+
+      // Update local database
       await storage.updateUserProfile(userId, {
         firstName,
         lastName,
@@ -58,10 +63,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         phoneNumber,
       });
 
+      // If email changed, also update in Supabase Auth
+      if (emailChanged) {
+        await updateUserEmailInAuth(req, email);
+      }
+
       res.json({ message: "Profile updated successfully" });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error updating profile:", error);
-      res.status(500).json({ message: "Failed to update profile" });
+
+      // Check if it's a Supabase error about email already in use
+      if (error.message && error.message.includes('already registered')) {
+        return res.status(400).json({ message: "This email is already registered to another account" });
+      }
+
+      res.status(500).json({ message: error.message || "Failed to update profile" });
     }
   });
 
