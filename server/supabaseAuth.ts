@@ -191,22 +191,38 @@ export async function setupAuth(app: Express) {
     try {
       const { email, password } = req.body;
 
+      console.log('🔐 [SignIn] Attempting login for:', email);
+
       if (!email || !password) {
         return res.status(400).json({ message: "Email and password are required" });
       }
 
+      console.log('📡 [SignIn] Calling Supabase signInWithPassword...');
       const { data, error } = await supabaseClient.auth.signInWithPassword({
         email,
         password,
       });
 
       if (error) {
+        console.error('❌ [SignIn] Supabase authentication error:', {
+          email,
+          errorMessage: error.message,
+          errorStatus: error.status,
+          errorCode: error.code
+        });
         return res.status(401).json({ message: error.message });
       }
 
       if (!data.user) {
+        console.error('❌ [SignIn] No user returned from Supabase');
         return res.status(401).json({ message: "Authentication failed" });
       }
+
+      console.log('✅ [SignIn] Supabase authentication successful:', {
+        userId: data.user.id,
+        email: data.user.email,
+        emailConfirmedAt: data.user.email_confirmed_at
+      });
 
       // Store user in our database
       await storage.upsertUser({
@@ -217,6 +233,8 @@ export async function setupAuth(app: Express) {
         profileImageUrl: data.user.user_metadata?.avatar_url || null,
       });
 
+      console.log('✅ [SignIn] User upserted in local database');
+
       // Store in session
       (req.session as any).user = {
         id: data.user.id,
@@ -224,6 +242,8 @@ export async function setupAuth(app: Express) {
         accessToken: data.session?.access_token,
         refreshToken: data.session?.refresh_token,
       };
+
+      console.log('✅ [SignIn] Session created successfully');
 
       res.json({
         message: "Login successful",
@@ -233,7 +253,7 @@ export async function setupAuth(app: Express) {
         },
       });
     } catch (error: any) {
-      console.error("Login error:", error);
+      console.error("❌ [SignIn] Unexpected error:", error);
       res.status(500).json({ message: "Login failed" });
     }
   });
@@ -483,6 +503,8 @@ export function getUserId(req: any): string {
 
 // Helper to update user email in Supabase Auth
 export async function updateUserEmailInAuth(req: any, newEmail: string): Promise<void> {
+  console.log('🚀 [updateUserEmailInAuth] Starting...');
+
   const supabaseAdminClient = getSupabaseAdminClient();
 
   // Skip if in dev mode (no Supabase)
@@ -491,14 +513,22 @@ export async function updateUserEmailInAuth(req: any, newEmail: string): Promise
     return;
   }
 
+  console.log('✅ [updateUserEmailInAuth] Admin client obtained');
+
   const sessionUser = req.session?.user;
   if (!sessionUser?.id) {
+    console.error('❌ [updateUserEmailInAuth] No user ID in session:', req.session);
     throw new Error("No user ID available to update email");
   }
 
-  console.log(`🔄 Updating email for user ${sessionUser.id} to ${newEmail}...`);
+  console.log(`🔄 [updateUserEmailInAuth] Updating email for user ${sessionUser.id} to ${newEmail}...`);
+  console.log('📋 [updateUserEmailInAuth] Current session user:', {
+    id: sessionUser.id,
+    email: sessionUser.email
+  });
 
   // Use admin client to update email WITHOUT confirmation
+  console.log('📡 [updateUserEmailInAuth] Calling Supabase admin.updateUserById...');
   const { data, error } = await supabaseAdminClient.auth.admin.updateUserById(
     sessionUser.id,
     {
@@ -508,14 +538,28 @@ export async function updateUserEmailInAuth(req: any, newEmail: string): Promise
   );
 
   if (error) {
-    console.error("Error updating email in Supabase:", error);
+    console.error("❌ [updateUserEmailInAuth] Supabase error:", error);
+    console.error("Error details:", {
+      message: error.message,
+      status: error.status,
+      code: error.code
+    });
     throw error;
   }
 
+  console.log('✅ [updateUserEmailInAuth] Supabase API call successful');
+  console.log('📊 [updateUserEmailInAuth] Response data:', {
+    userId: data.user?.id,
+    email: data.user?.email,
+    emailConfirmedAt: data.user?.email_confirmed_at
+  });
+
   // Update session with new email
   if (data.user) {
+    const oldEmail = req.session.user.email;
     req.session.user.email = data.user.email!;
+    console.log(`✅ [updateUserEmailInAuth] Session updated: ${oldEmail} → ${data.user.email}`);
   }
 
-  console.log(`✅ Email updated in Supabase Auth: ${newEmail}`);
+  console.log(`✅ [updateUserEmailInAuth] Email successfully updated in Supabase Auth: ${newEmail}`);
 }

@@ -3,7 +3,7 @@ import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
 import { createServer } from "http";
 import { storage } from "../server/storage";
-import { setupAuth, isAuthenticated, getUserId } from "../server/supabaseAuth";
+import { setupAuth, isAuthenticated, getUserId, updateUserEmailInAuth } from "../server/supabaseAuth";
 import { db } from "../server/db";
 import { budgets } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -98,21 +98,53 @@ async function registerRoutes(app: express.Express) {
       const userId = getUserId(req);
       const { firstName, lastName, email, phoneNumber } = req.body;
 
+      console.log('📝 Profile update request:', { userId, firstName, lastName, email, phoneNumber });
+
       if (!firstName || !email) {
         return res.status(400).json({ message: "First name and email are required" });
       }
 
+      // Get current user to check if email is changing
+      const currentUser = await storage.getUser(userId);
+      console.log('👤 Current user:', { id: currentUser?.id, email: currentUser?.email });
+
+      const emailChanged = currentUser?.email !== email;
+      console.log('📧 Email changed:', emailChanged, 'from', currentUser?.email, 'to', email);
+
+      // Update local database
       await storage.updateUserProfile(userId, {
         firstName,
         lastName,
         email,
         phoneNumber,
       });
+      console.log('✅ Local database updated');
+
+      // If email changed, also update in Supabase Auth
+      if (emailChanged) {
+        console.log('🔄 Calling updateUserEmailInAuth...');
+        await updateUserEmailInAuth(req, email);
+        console.log('✅ Supabase Auth updated');
+      } else {
+        console.log('⏭️  Email unchanged, skipping Supabase update');
+      }
 
       res.json({ message: "Profile updated successfully" });
-    } catch (error) {
-      console.error("Error updating profile:", error);
-      res.status(500).json({ message: "Failed to update profile" });
+    } catch (error: any) {
+      console.error("❌ Error updating profile:", error);
+      console.error("Error details:", {
+        message: error.message,
+        status: error.status,
+        code: error.code,
+        details: error.details
+      });
+
+      // Check if it's a Supabase error about email already in use
+      if (error.message && error.message.includes('already registered')) {
+        return res.status(400).json({ message: "This email is already registered to another account" });
+      }
+
+      res.status(500).json({ message: error.message || "Failed to update profile" });
     }
   });
 
