@@ -2,6 +2,7 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Footer } from "@/components/Footer";
 import { Logo } from "@/components/Logo";
+import { DownloadButtons } from "@/components/DownloadButtons";
 import { Wallet, CreditCard, TrendingUp, Calculator } from "lucide-react";
 
 export default function Landing() {
@@ -71,18 +72,29 @@ export default function Landing() {
             </div>
           </div>
 
+          {/* Download Section */}
+          <div className="border-t pt-8 space-y-6">
+            <div className="text-center">
+              <h3 className="text-2xl font-bold mb-2">Download the App</h3>
+              <p className="text-muted-foreground">
+                Install Budget Nikal on your device for the best experience
+              </p>
+            </div>
+            <DownloadButtons />
+          </div>
+
           {/* CTA */}
-          <div className="text-center space-y-4">
+          <div className="text-center space-y-4 border-t pt-8">
             <Button
               size="lg"
               className="text-lg px-8 h-12"
               onClick={() => navigate('/login')}
               data-testid="button-login"
             >
-              Get Started
+              Get Started on Web
             </Button>
             <p className="text-sm text-muted-foreground">
-              Sign in to manage your budget
+              Or sign in to use Budget Nikal in your browser
             </p>
           </div>
         </div>
