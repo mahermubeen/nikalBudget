@@ -1,9 +1,25 @@
 import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
+import compression from "compression";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
+
+// Enable gzip compression for all responses
+app.use(compression({
+  // Compress all responses over 1kb
+  threshold: 1024,
+  // Compression level (0-9, higher = better compression but slower)
+  level: 6,
+  // Only compress if client accepts gzip
+  filter: (req: Request, res: Response) => {
+    if (req.headers['x-no-compression']) {
+      return false;
+    }
+    return compression.filter(req, res);
+  }
+}));
 
 declare module 'http' {
   interface IncomingMessage {
@@ -21,6 +37,15 @@ app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
   let capturedJsonResponse: Record<string, any> | undefined = undefined;
+
+  // Set caching headers for static assets
+  if (path.match(/\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$/)) {
+    // Cache static assets for 1 year
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (path.startsWith('/api')) {
+    // Don't cache API responses by default (individual routes can override)
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  }
 
   const originalResJson = res.json;
   res.json = function (bodyJson, ...args) {

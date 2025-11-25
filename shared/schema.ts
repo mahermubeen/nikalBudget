@@ -63,7 +63,10 @@ export const creditCards = pgTable("credit_cards", {
   availableLimit: decimal("available_limit", { precision: 12, scale: 2 }), // Available limit for withdrawal
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_credit_cards_user_id").on(table.userId),
+  index("idx_credit_cards_user_display").on(table.userId, table.displayOrder),
+]);
 
 export const creditCardsRelations = relations(creditCards, ({ one, many }) => ({
   user: one(users, {
@@ -96,7 +99,12 @@ export const cardStatements = pgTable("card_statements", {
   status: varchar("status", { length: 20 }).notNull().default('pending'), // 'pending' | 'done'
   paidDate: date("paid_date"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_card_statements_card_id").on(table.cardId),
+  index("idx_card_statements_card_year_month").on(table.cardId, table.year, table.month),
+  index("idx_card_statements_status").on(table.status),
+  index("idx_card_statements_due_date").on(table.dueDate),
+]);
 
 export const cardStatementsRelations = relations(cardStatements, ({ one, many }) => ({
   card: one(creditCards, {
@@ -124,7 +132,10 @@ export const loans = pgTable("loans", {
   recurring: boolean("recurring").notNull().default(true),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_loans_user_id").on(table.userId),
+  index("idx_loans_user_display").on(table.userId, table.displayOrder),
+]);
 
 export const loansRelations = relations(loans, ({ one, many }) => ({
   user: one(users, {
@@ -151,7 +162,10 @@ export const budgets = pgTable("budgets", {
   month: integer("month").notNull(), // 1-12
   balanceUsed: decimal("balance_used", { precision: 12, scale: 2 }).default('0').notNull(), // Balance used from afterCardPayments
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_budgets_user_id").on(table.userId),
+  index("idx_budgets_user_year_month").on(table.userId, table.year, table.month),
+]);
 
 export const budgetsRelations = relations(budgets, ({ one, many }) => ({
   user: one(users, {
@@ -181,7 +195,11 @@ export const incomes = pgTable("incomes", {
   paidDate: date("paid_date"),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_incomes_budget_id").on(table.budgetId),
+  index("idx_incomes_budget_display").on(table.budgetId, table.displayOrder),
+  index("idx_incomes_status").on(table.status),
+]);
 
 export const incomesRelations = relations(incomes, ({ one }) => ({
   budget: one(budgets, {
@@ -212,7 +230,14 @@ export const expenses = pgTable("expenses", {
   linkedLoanId: varchar("linked_loan_id").references(() => loans.id, { onDelete: 'set null' }),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("idx_expenses_budget_id").on(table.budgetId),
+  index("idx_expenses_budget_display").on(table.budgetId, table.displayOrder),
+  index("idx_expenses_status").on(table.status),
+  index("idx_expenses_kind").on(table.kind),
+  index("idx_expenses_linked_statement").on(table.linkedCardStatementId),
+  index("idx_expenses_linked_loan").on(table.linkedLoanId),
+]);
 
 export const expensesRelations = relations(expenses, ({ one }) => ({
   budget: one(budgets, {

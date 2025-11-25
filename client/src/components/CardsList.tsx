@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus, CreditCard, Pencil, Trash2, GripVertical } from "lucide-react";
@@ -209,8 +210,8 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
 }
 
 export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyCode = 'PKR', currentYear, currentMonth }: CardsListProps) {
-  // Calculate statement and due dates for a card based on billing cycle
-  const calculateDates = (card: CreditCardItem) => {
+  // Calculate statement and due dates for a card based on billing cycle (memoized)
+  const calculateDates = useCallback((card: CreditCardItem) => {
     if (!currentYear || !currentMonth) return null;
     if (!card.firstStatementDate || !card.billingCycleDays) {
       // Fallback to old method if new fields not available
@@ -259,9 +260,9 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
     const dueFormatted = dueDate.toLocaleDateString('en-US', formatOptions);
 
     return `Statement: ${statementFormatted} - Due: ${dueFormatted}`;
-  };
+  }, [currentYear, currentMonth]);
 
-  const sensors = useSensors(
+  const sensors = useMemo(() => useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
         distance: 8,
@@ -270,9 +271,9 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
-  );
+  ), []);
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -282,7 +283,7 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
       const reorderedItems = arrayMove(cards, oldIndex, newIndex);
       onReorder(reorderedItems);
     }
-  };
+  }, [cards, onReorder]);
 
   return (
     <Card>

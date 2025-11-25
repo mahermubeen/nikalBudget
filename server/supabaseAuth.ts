@@ -430,6 +430,31 @@ export async function setupAuth(app: Express) {
   });
 }
 
+// Token validation cache to reduce Supabase API calls
+// Cache structure: Map<accessToken, { userId: string, email: string, expiresAt: number }>
+const tokenCache = new Map<string, { userId: string; email: string; expiresAt: number }>();
+const TOKEN_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+function getCachedToken(accessToken: string) {
+  const cached = tokenCache.get(accessToken);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { userId: cached.userId, email: cached.email };
+  }
+  // Clean up expired entry
+  if (cached) {
+    tokenCache.delete(accessToken);
+  }
+  return null;
+}
+
+function cacheToken(accessToken: string, userId: string, email: string) {
+  tokenCache.set(accessToken, {
+    userId,
+    email,
+    expiresAt: Date.now() + TOKEN_CACHE_TTL,
+  });
+}
+
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
   const supabaseClient = getSupabaseClient();
 
@@ -451,6 +476,13 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
 
   // Verify token is still valid with Supabase
   if (sessionUser.accessToken) {
+    // Check cache first to avoid unnecessary API calls
+    const cachedUser = getCachedToken(sessionUser.accessToken);
+    if (cachedUser) {
+      req.supabaseUser = cachedUser;
+      return next();
+    }
+
     const { data, error } = await supabaseClient.auth.getUser(sessionUser.accessToken);
 
     if (error || !data.user) {
@@ -488,6 +520,9 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
       id: data.user.id,
       email: data.user.email!,
     };
+
+    // Cache the validated token
+    cacheToken(sessionUser.accessToken, data.user.id, data.user.email!);
   } else {
     // Session exists but no token (dev mode or old session)
     req.supabaseUser = sessionUser;

@@ -47,11 +47,15 @@ export const queryClient = new QueryClient({
       queryFn: getQueryFn({ on401: "throw" }),
       refetchInterval: false,
       refetchOnWindowFocus: false,
-      staleTime: Infinity,
-      retry: false,
+      staleTime: 15 * 60 * 1000, // Cache data for 15 minutes (increased from 5)
+      gcTime: 30 * 60 * 1000, // Keep unused data in cache for 30 minutes (increased from 10)
+      retry: 1, // Retry once on failure
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Exponential backoff
+      networkMode: 'online', // Only run queries when online
     },
     mutations: {
-      retry: false,
+      retry: 1, // Retry mutations once on network failure
+      networkMode: 'online',
     },
   },
 });

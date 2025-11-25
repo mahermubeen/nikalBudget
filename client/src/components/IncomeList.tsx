@@ -1,3 +1,4 @@
+import { useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -230,9 +231,9 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
 }
 
 export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdit, onDelete, onReorder, pendingStatusId, deletingId, isAnyMutationPending }: IncomeListProps) {
-  const total = incomes.reduce((sum, inc) => sum + parseFloat(inc.amount || '0'), 0);
+  const total = useMemo(() => incomes.reduce((sum, inc) => sum + parseFloat(inc.amount || '0'), 0), [incomes]);
 
-  const sensors = useSensors(
+  const sensors = useMemo(() => useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
         distance: 8, // 8px movement required before drag starts
@@ -241,9 +242,9 @@ export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdi
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
-  );
+  ), []);
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -253,7 +254,7 @@ export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdi
       const reorderedItems = arrayMove(incomes, oldIndex, newIndex);
       onReorder(reorderedItems);
     }
-  };
+  }, [incomes, onReorder]);
 
   return (
     <Card>

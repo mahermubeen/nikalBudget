@@ -1,3 +1,4 @@
+import { useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -266,12 +267,12 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
 }
 
 export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onEdit, onDelete, onReorder, pendingStatusId, deletingId, isAnyMutationPending }: ExpenseListProps) {
-  const total = expenses.reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
-  const nonCardTotal = expenses
+  const total = useMemo(() => expenses.reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0), [expenses]);
+  const nonCardTotal = useMemo(() => expenses
     .filter(exp => exp.kind !== 'CARD_BILL')
-    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
+    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0), [expenses]);
 
-  const sensors = useSensors(
+  const sensors = useMemo(() => useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
         distance: 8,
@@ -280,9 +281,9 @@ export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onE
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
-  );
+  ), []);
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -292,7 +293,7 @@ export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onE
       const reorderedItems = arrayMove(expenses, oldIndex, newIndex);
       onReorder(reorderedItems);
     }
-  };
+  }, [expenses, onReorder]);
 
   return (
     <Card>

@@ -308,6 +308,27 @@ export class DatabaseStorage implements IStorage {
     return budget;
   }
 
+  // Optimized method to fetch budget with all related data using Drizzle relations
+  async getBudgetWithRelations(userId: string, year: number, month: number) {
+    const budgetData = await db.query.budgets.findFirst({
+      where: and(
+        eq(budgets.userId, userId),
+        eq(budgets.year, year),
+        eq(budgets.month, month)
+      ),
+      with: {
+        incomes: {
+          orderBy: [asc(incomes.displayOrder), asc(incomes.createdAt)],
+        },
+        expenses: {
+          orderBy: [asc(expenses.displayOrder), asc(expenses.createdAt)],
+        },
+      },
+    });
+
+    return budgetData;
+  }
+
   async createBudget(budget: InsertBudget): Promise<Budget> {
     const [newBudget] = await db
       .insert(budgets)
@@ -538,39 +559,63 @@ export class DatabaseStorage implements IStorage {
 
   // Batch order update methods
   async updateCardsOrder(items: { id: string; displayOrder: number }[]): Promise<void> {
-    for (const item of items) {
-      await db
-        .update(creditCards)
-        .set({ displayOrder: item.displayOrder })
-        .where(eq(creditCards.id, item.id));
-    }
+    if (items.length === 0) return;
+
+    const cases = items.map(item =>
+      sql`WHEN id = ${item.id} THEN ${item.displayOrder}`
+    );
+    const ids = items.map(item => item.id);
+
+    await db.execute(sql`
+      UPDATE credit_cards
+      SET display_order = CASE ${sql.join(cases, sql.raw(' '))} END
+      WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql.raw(', '))})
+    `);
   }
 
   async updateLoansOrder(items: { id: string; displayOrder: number }[]): Promise<void> {
-    for (const item of items) {
-      await db
-        .update(loans)
-        .set({ displayOrder: item.displayOrder })
-        .where(eq(loans.id, item.id));
-    }
+    if (items.length === 0) return;
+
+    const cases = items.map(item =>
+      sql`WHEN id = ${item.id} THEN ${item.displayOrder}`
+    );
+    const ids = items.map(item => item.id);
+
+    await db.execute(sql`
+      UPDATE loans
+      SET display_order = CASE ${sql.join(cases, sql.raw(' '))} END
+      WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql.raw(', '))})
+    `);
   }
 
   async updateIncomesOrder(items: { id: string; displayOrder: number }[]): Promise<void> {
-    for (const item of items) {
-      await db
-        .update(incomes)
-        .set({ displayOrder: item.displayOrder })
-        .where(eq(incomes.id, item.id));
-    }
+    if (items.length === 0) return;
+
+    const cases = items.map(item =>
+      sql`WHEN id = ${item.id} THEN ${item.displayOrder}`
+    );
+    const ids = items.map(item => item.id);
+
+    await db.execute(sql`
+      UPDATE incomes
+      SET display_order = CASE ${sql.join(cases, sql.raw(' '))} END
+      WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql.raw(', '))})
+    `);
   }
 
   async updateExpensesOrder(items: { id: string; displayOrder: number }[]): Promise<void> {
-    for (const item of items) {
-      await db
-        .update(expenses)
-        .set({ displayOrder: item.displayOrder })
-        .where(eq(expenses.id, item.id));
-    }
+    if (items.length === 0) return;
+
+    const cases = items.map(item =>
+      sql`WHEN id = ${item.id} THEN ${item.displayOrder}`
+    );
+    const ids = items.map(item => item.id);
+
+    await db.execute(sql`
+      UPDATE expenses
+      SET display_order = CASE ${sql.join(cases, sql.raw(' '))} END
+      WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql.raw(', '))})
+    `);
   }
 }
 

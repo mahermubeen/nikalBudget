@@ -422,42 +422,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid year or month" });
       }
 
-      // Get or create budget
-      let budget = await storage.getBudget(userId, year, month);
-      if (!budget) {
+      // Get or create budget with all related data (optimized - reduces N queries to 2-3)
+      let budgetData = await storage.getBudgetWithRelations(userId, year, month);
+      let budget: import("@shared/schema").Budget;
+      let incomes: import("@shared/schema").Income[];
+      let expenses: import("@shared/schema").Expense[];
+
+      if (!budgetData) {
+        // Create budget if it doesn't exist
         budget = await storage.createBudget({ userId, year, month });
+        incomes = [];
+        expenses = [];
+      } else {
+        budget = budgetData;
+        incomes = budgetData.incomes || [];
+        expenses = budgetData.expenses || [];
       }
 
-      // Get all related data
       console.log('Fetching data for budget:', budget.id, 'user:', userId);
-      const incomes = await storage.getIncomes(budget.id);
       console.log('Fetched incomes:', incomes.length);
-      let expenses = await storage.getExpenses(budget.id);
       console.log('Fetched expenses:', expenses.length);
-      const cardStatements = await storage.getCardStatementsDueInMonth(userId, year, month);
-      console.log('Fetched card statements:', cardStatements.length);
 
-      // Automatically create loan expenses if they don't exist
-      const loans = await storage.getLoans(userId);
+      // Fetch card statements and loans in parallel
+      const [cardStatements, loans] = await Promise.all([
+        storage.getCardStatementsDueInMonth(userId, year, month),
+        storage.getLoans(userId),
+      ]);
+      console.log('Fetched card statements:', cardStatements.length);
       console.log('Fetched loans:', loans.length);
-      for (const loan of loans) {
-        // Check if a LOAN expense already exists for this loan in this budget
-        const existingLoanExpense = expenses.find(exp => exp.kind === 'LOAN' && exp.linkedLoanId === loan.id);
-        if (!existingLoanExpense) {
-          console.log(`Creating LOAN expense for ${loan.name}`);
-          const newExpense = await storage.createExpense({
-            budgetId: budget.id,
-            label: loan.name,
-            amount: loan.installmentAmount,
-            recurring: true,
-            status: 'pending',
-            paidDate: null,
-            kind: 'LOAN',
-            linkedCardStatementId: null,
-            linkedLoanId: loan.id,
-          });
-          expenses.push(newExpense);
-        }
+
+      // Automatically create loan expenses if they don't exist (batch creation)
+      const loansNeedingExpenses = loans.filter(loan =>
+        !expenses.some(exp => exp.kind === 'LOAN' && exp.linkedLoanId === loan.id)
+      );
+
+      if (loansNeedingExpenses.length > 0) {
+        console.log(`Creating ${loansNeedingExpenses.length} LOAN expenses`);
+        const newExpenses = await Promise.all(
+          loansNeedingExpenses.map(loan =>
+            storage.createExpense({
+              budgetId: budget.id,
+              label: loan.name,
+              amount: loan.installmentAmount,
+              recurring: true,
+              status: 'pending',
+              paidDate: null,
+              kind: 'LOAN',
+              linkedCardStatementId: null,
+              linkedLoanId: loan.id,
+            })
+          )
+        );
+        expenses.push(...newExpenses);
       }
 
       // Helper function to safely parse decimal values
