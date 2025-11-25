@@ -98,7 +98,7 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="font-semibold text-sm mb-1" data-testid={`text-card-nickname-${card.id}`}>
+          <div className="font-semibold text-sm mb-1 truncate" data-testid={`text-card-nickname-${card.id}`}>
             {card.nickname}
           </div>
           <div className="text-xs text-muted-foreground mb-1">
@@ -159,7 +159,7 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="font-semibold" data-testid={`text-card-nickname-${card.id}`}>
+          <div className="font-semibold truncate" data-testid={`text-card-nickname-${card.id}`}>
             {card.nickname}
           </div>
           <div className="text-sm text-muted-foreground mt-1">

@@ -87,10 +87,10 @@ function SortableLoanItem({ loan, currencyCode, onEdit, onDelete }: SortableLoan
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="font-semibold text-sm" data-testid={`text-loan-name-${loan.id}`}>
+            <span className="font-semibold text-sm truncate" data-testid={`text-loan-name-${loan.id}`}>
               {loan.name}
             </span>
-            <div className="font-mono font-semibold text-sm whitespace-nowrap" data-testid={`text-loan-amount-${loan.id}`}>
+            <div className="font-mono font-semibold text-sm whitespace-nowrap flex-shrink-0" data-testid={`text-loan-amount-${loan.id}`}>
               {formatCurrency(loan.installmentAmount, currencyCode)}
             </div>
           </div>
@@ -137,7 +137,7 @@ function SortableLoanItem({ loan, currencyCode, onEdit, onDelete }: SortableLoan
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="font-semibold" data-testid={`text-loan-name-${loan.id}`}>
+          <div className="font-semibold truncate" data-testid={`text-loan-name-${loan.id}`}>
             {loan.name}
           </div>
           <div className="text-sm text-muted-foreground mt-1">

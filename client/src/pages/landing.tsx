@@ -3,10 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Footer } from "@/components/Footer";
 import { Logo } from "@/components/Logo";
 import { DownloadButtons } from "@/components/DownloadButtons";
+import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { Wallet, CreditCard, TrendingUp, Calculator } from "lucide-react";
 
 export default function Landing() {
   const [, navigate] = useLocation();
+  const { isInstalled } = usePWAInstall();
   return (
     <div className="min-h-screen flex flex-col">
       <header className="border-b">
@@ -72,16 +74,18 @@ export default function Landing() {
             </div>
           </div>
 
-          {/* Download Section */}
-          <div className="border-t pt-8 space-y-6">
-            <div className="text-center">
-              <h3 className="text-2xl font-bold mb-2">Download the App</h3>
-              <p className="text-muted-foreground">
-                Install Budget Nikal on your device for the best experience
-              </p>
+          {/* Download Section - Only show if app is NOT installed */}
+          {!isInstalled && (
+            <div className="border-t pt-8 space-y-6">
+              <div className="text-center">
+                <h3 className="text-2xl font-bold mb-2">Download the App</h3>
+                <p className="text-muted-foreground">
+                  Install Budget Nikal on your device for the best experience
+                </p>
+              </div>
+              <DownloadButtons />
             </div>
-            <DownloadButtons />
-          </div>
+          )}
 
           {/* CTA */}
           <div className="text-center space-y-4 border-t pt-8">
@@ -91,10 +95,10 @@ export default function Landing() {
               onClick={() => navigate('/login')}
               data-testid="button-login"
             >
-              Get Started on Web
+              Get Started
             </Button>
             <p className="text-sm text-muted-foreground">
-              Or sign in to use Budget Nikal in your browser
+              Sign in to manage your budget
             </p>
           </div>
         </div>

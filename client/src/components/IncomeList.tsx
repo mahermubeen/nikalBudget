@@ -107,10 +107,10 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="font-medium text-sm" data-testid={`text-income-source-${income.id}`}>
+            <span className="font-medium text-sm truncate" data-testid={`text-income-source-${income.id}`}>
               {income.source}
             </span>
-            <div className="font-mono font-semibold text-success text-sm whitespace-nowrap" data-testid={`text-income-amount-${income.id}`}>
+            <div className="font-mono font-semibold text-success text-sm whitespace-nowrap flex-shrink-0" data-testid={`text-income-amount-${income.id}`}>
               {formatCurrency(income.amount, currencyCode)}
             </div>
           </div>
@@ -179,7 +179,7 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium" data-testid={`text-income-source-${income.id}`}>
+            <span className="font-medium truncate" data-testid={`text-income-source-${income.id}`}>
               {income.source}
             </span>
             {income.recurring && <RecurringBadge />}

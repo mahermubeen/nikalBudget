@@ -114,7 +114,7 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
             <span className="font-medium text-sm truncate" data-testid={`text-expense-label-${expense.id}`}>
               {expense.label}
             </span>
-            <div className="font-mono font-semibold text-destructive text-sm whitespace-nowrap" data-testid={`text-expense-amount-${expense.id}`}>
+            <div className="font-mono font-semibold text-destructive text-sm whitespace-nowrap flex-shrink-0" data-testid={`text-expense-amount-${expense.id}`}>
               {formatCurrency(expense.amount, currencyCode)}
             </div>
           </div>
@@ -199,7 +199,7 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium" data-testid={`text-expense-label-${expense.id}`}>
+            <span className="font-medium truncate" data-testid={`text-expense-label-${expense.id}`}>
               {expense.label}
             </span>
             {expense.recurring && <RecurringBadge />}
