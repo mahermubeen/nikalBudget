@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budget-nikal-v2';
+const CACHE_NAME = 'budget-nikal-v3';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -24,19 +24,23 @@ self.addEventListener('install', (event) => {
 
 // Activate event - clean up old caches
 self.addEventListener('activate', (event) => {
+  console.log('[SW] Activating new service worker, deleting old caches');
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
           if (cacheName !== CACHE_NAME) {
-            console.log('Deleting old cache:', cacheName);
+            console.log('[SW] Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
         })
       );
+    }).then(() => {
+      // Take control of all pages immediately
+      console.log('[SW] Taking control of all pages');
+      return self.clients.claim();
     })
   );
-  self.clients.claim();
 });
 
 // Fetch event - serve from cache when offline, network first when online
@@ -63,18 +67,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For JS/CSS assets, use network-first to always get fresh code
-  const isJsOrCss = event.request.url.match(/\.(js|css)$/);
+  // For JS/CSS/HTML assets, ALWAYS use network-first to get fresh code
+  const isJsOrCssOrHtml = event.request.url.match(/\.(js|css|html)$/) ||
+                          event.request.url.endsWith('/') ||
+                          event.request.mode === 'navigate';
 
-  if (isJsOrCss) {
+  if (isJsOrCssOrHtml) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          // Cache the new version
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
+          // Only cache successful responses
+          if (response && response.status === 200) {
+            const responseToCache = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
           return response;
         })
         .catch(() => {
