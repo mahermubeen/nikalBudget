@@ -105,6 +105,19 @@ export async function setupAuth(app: Express) {
         profileImageUrl: null,
       });
 
+      // Save session before redirecting
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err: any) => {
+          if (err) {
+            console.error('❌ [DevLogin] Session save error:', err);
+            reject(err);
+          } else {
+            console.log('✅ [DevLogin] Session saved successfully');
+            resolve();
+          }
+        });
+      });
+
       res.redirect("/");
     });
 
@@ -172,6 +185,19 @@ export async function setupAuth(app: Express) {
         id: data.user.id,
         email: data.user.email!,
       };
+
+      // Save session before responding to ensure it's persisted
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err: any) => {
+          if (err) {
+            console.error('❌ [SignUp] Session save error:', err);
+            reject(err);
+          } else {
+            console.log('✅ [SignUp] Session saved to database successfully');
+            resolve();
+          }
+        });
+      });
 
       res.json({
         message: "Signup successful. Please check your email to verify your account.",
@@ -242,6 +268,20 @@ export async function setupAuth(app: Express) {
         accessToken: data.session?.access_token,
         refreshToken: data.session?.refresh_token,
       };
+
+      // IMPORTANT: Save session before responding to ensure it's persisted to database
+      // This prevents race conditions where client makes next request before session is saved
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err: any) => {
+          if (err) {
+            console.error('❌ [SignIn] Session save error:', err);
+            reject(err);
+          } else {
+            console.log('✅ [SignIn] Session saved to database successfully');
+            resolve();
+          }
+        });
+      });
 
       console.log('✅ [SignIn] Session created successfully');
 

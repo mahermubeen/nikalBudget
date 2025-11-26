@@ -262,7 +262,8 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
     return `Statement: ${statementFormatted} - Due: ${dueFormatted}`;
   }, [currentYear, currentMonth]);
 
-  const sensors = useMemo(() => useSensors(
+  // Hooks must be called at the top level, not inside useMemo
+  const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
         distance: 8,
@@ -271,7 +272,7 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
-  ), []);
+  );
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;

@@ -272,7 +272,8 @@ export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onE
     .filter(exp => exp.kind !== 'CARD_BILL')
     .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0), [expenses]);
 
-  const sensors = useMemo(() => useSensors(
+  // Hooks must be called at the top level, not inside useMemo
+  const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
         distance: 8,
@@ -281,7 +282,7 @@ export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onE
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
-  ), []);
+  );
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;

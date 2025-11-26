@@ -233,7 +233,8 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
 export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdit, onDelete, onReorder, pendingStatusId, deletingId, isAnyMutationPending }: IncomeListProps) {
   const total = useMemo(() => incomes.reduce((sum, inc) => sum + parseFloat(inc.amount || '0'), 0), [incomes]);
 
-  const sensors = useMemo(() => useSensors(
+  // Hooks must be called at the top level, not inside useMemo
+  const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
         distance: 8, // 8px movement required before drag starts
@@ -242,7 +243,7 @@ export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdi
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
-  ), []);
+  );
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
