@@ -296,6 +296,8 @@ export async function setupAuth(app: Express) {
     try {
       const { password, accessToken } = req.body;
 
+      console.log('[RESET PASSWORD] Request received:', { hasPassword: !!password, hasToken: !!accessToken });
+
       if (!password) {
         return res.status(400).json({ message: "Password is required" });
       }
@@ -308,30 +310,45 @@ export async function setupAuth(app: Express) {
         return res.status(400).json({ message: "Access token is required" });
       }
 
-      // Create a new Supabase client with the access token from the reset link
+      // Use admin client to update password directly
+      const supabaseAdminClient = getSupabaseAdminClient();
+
+      if (!supabaseAdminClient) {
+        return res.status(500).json({ message: "Server configuration error" });
+      }
+
+      // First, get the user from the access token
       const supabaseUrl = process.env.SUPABASE_URL!;
       const supabaseKey = process.env.SUPABASE_ANON_KEY!;
-      const supabaseWithToken = createClient(supabaseUrl, supabaseKey, {
-        global: {
-          headers: {
-            Authorization: `Bearer ${accessToken}`
-          }
-        }
-      });
+      const supabaseClient = createClient(supabaseUrl, supabaseKey);
 
-      // Update password using the authenticated client
-      const { data, error } = await supabaseWithToken.auth.updateUser({
-        password
-      });
+      const { data: userData, error: userError } = await supabaseClient.auth.getUser(accessToken);
+
+      if (userError || !userData.user) {
+        console.error('[RESET PASSWORD] Token validation error:', userError);
+        return res.status(400).json({
+          message: "Invalid or expired reset link. Please request a new password reset."
+        });
+      }
+
+      console.log('[RESET PASSWORD] User validated:', userData.user.id);
+
+      // Use admin API to update the password without requiring current password
+      const { data, error } = await supabaseAdminClient.auth.admin.updateUserById(
+        userData.user.id,
+        { password }
+      );
 
       if (error) {
-        console.error("Reset password error:", error);
+        console.error("[RESET PASSWORD] Admin update error:", error);
         return res.status(400).json({ message: error.message || "Failed to reset password" });
       }
 
       if (!data.user) {
         return res.status(400).json({ message: "Failed to reset password" });
       }
+
+      console.log('[RESET PASSWORD] Password updated successfully for user:', data.user.id);
 
       res.json({
         message: "Password reset successful",
@@ -341,7 +358,7 @@ export async function setupAuth(app: Express) {
         },
       });
     } catch (error: any) {
-      console.error("Reset password error:", error);
+      console.error("[RESET PASSWORD] Unexpected error:", error);
       res.status(500).json({ message: "Failed to reset password" });
     }
   });
