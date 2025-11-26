@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budget-nikal-v1';
+const CACHE_NAME = 'budget-nikal-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -63,7 +63,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For static assets, try cache first, then network
+  // For JS/CSS assets, use network-first to always get fresh code
+  const isJsOrCss = event.request.url.match(/\.(js|css)$/);
+
+  if (isJsOrCss) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          // Cache the new version
+          const responseToCache = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseToCache);
+          });
+          return response;
+        })
+        .catch(() => {
+          // Fallback to cache if offline
+          return caches.match(event.request);
+        })
+    );
+    return;
+  }
+
+  // For other static assets, try cache first, then network
   event.respondWith(
     caches.match(event.request)
       .then((response) => {
