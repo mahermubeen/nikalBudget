@@ -39,20 +39,12 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
-    minify: 'esbuild', // Use esbuild for faster, safer minification
+    minify: true,
+    sourcemap: false,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        // Use content-based hashing for better cache invalidation
-        entryFileNames: 'assets/[name]-[hash].js',
-        chunkFileNames: 'assets/[name]-[hash].js',
-        assetFileNames: 'assets/[name]-[hash][extname]',
-        manualChunks: {
-          // Bundle React separately to ensure single instance
-          'react-vendor': ['react', 'react-dom'],
-          // UI components
-          'ui-vendor': ['@radix-ui/react-dialog', '@radix-ui/react-label', '@radix-ui/react-slot'],
-        },
+        manualChunks: undefined, // Let Vite handle chunking automatically
       },
     },
   },

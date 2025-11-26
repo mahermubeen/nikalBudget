@@ -49,32 +49,15 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
 
-    <!-- Service Worker Registration -->
+    <!-- Service Worker Registration - Temporarily Disabled -->
     <script>
+      // Unregister any existing service workers to clear cache issues
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/service-worker.js')
-            .then((registration) => {
-              console.log('SW registered:', registration);
-
-              // Check for updates every time the page loads
-              registration.update();
-
-              // Listen for updates and reload the page when a new SW is waiting
-              registration.addEventListener('updatefound', () => {
-                const newWorker = registration.installing;
-                newWorker.addEventListener('statechange', () => {
-                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                    // New service worker is available, reload the page
-                    console.log('New service worker available, reloading...');
-                    window.location.reload();
-                  }
-                });
-              });
-            })
-            .catch((error) => {
-              console.log('SW registration failed:', error);
-            });
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+          for(let registration of registrations) {
+            registration.unregister();
+            console.log('Service worker unregistered');
+          }
         });
       }
     </script>
