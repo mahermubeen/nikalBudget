@@ -49,40 +49,15 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: (id) => {
-          // Split vendor chunks strategically
-          if (id.includes('node_modules')) {
-            // Core React libraries
-            if (id.includes('react') || id.includes('react-dom')) {
-              return 'react-vendor';
-            }
-            // UI component libraries (Radix UI)
-            if (id.includes('@radix-ui')) {
-              return 'ui-vendor';
-            }
-            // Form and validation
-            if (id.includes('react-hook-form') || id.includes('zod') || id.includes('@hookform')) {
-              return 'form-vendor';
-            }
-            // Data fetching
-            if (id.includes('@tanstack/react-query')) {
-              return 'query-vendor';
-            }
-            // Icons
-            if (id.includes('lucide-react')) {
-              return 'icon-vendor';
-            }
-            // Date utilities
-            if (id.includes('date-fns')) {
-              return 'date-vendor';
-            }
-            // DnD and motion
-            if (id.includes('@dnd-kit') || id.includes('framer-motion')) {
-              return 'animation-vendor';
-            }
-            // Other vendor code
-            return 'vendor';
-          }
+        // Use content-based hashing for better cache invalidation
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash][extname]',
+        manualChunks: {
+          // Bundle React separately to ensure single instance
+          'react-vendor': ['react', 'react-dom'],
+          // UI components
+          'ui-vendor': ['@radix-ui/react-dialog', '@radix-ui/react-label', '@radix-ui/react-slot'],
         },
       },
     },
