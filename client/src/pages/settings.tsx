@@ -245,6 +245,52 @@ export default function Settings() {
     window.location.href = '/api/logout';
   };
 
+  const handleClearCacheAndClose = async () => {
+    try {
+      // Clear all local storage
+      localStorage.clear();
+
+      // Clear all session storage
+      sessionStorage.clear();
+
+      // Clear all caches
+      if ('caches' in window) {
+        const cacheKeys = await caches.keys();
+        await Promise.all(cacheKeys.map(key => caches.delete(key)));
+      }
+
+      // Unregister all service workers
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map(r => r.unregister()));
+      }
+
+      toast({
+        title: "Cache Cleared",
+        description: "Application cache has been cleared successfully. Closing app...",
+      });
+
+      // Attempt to close the window
+      setTimeout(() => {
+        window.close();
+        // Fallback if window.close() is blocked (scripts can only close windows they opened)
+        // We'll redirect to a blank page or show a message if it fails, 
+        // but for PWA/standalone mode window.close() often works or at least we leave the user in a clean state.
+        // If it doesn't close, we can redirect to a "goodbye" page or reload to show login.
+        // For now, let's try to reload to login as a fallback which effectively "restarts" the app state.
+        window.location.href = '/api/login';
+      }, 1000);
+
+    } catch (error) {
+      console.error("Error clearing cache:", error);
+      toast({
+        title: "Error",
+        description: "Failed to clear some caches.",
+        variant: "destructive",
+      });
+    }
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -506,7 +552,7 @@ export default function Settings() {
             <CardHeader>
               <CardTitle>Account Actions</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               <Button
                 variant="outline"
                 onClick={handleLogout}
@@ -515,6 +561,21 @@ export default function Settings() {
               >
                 Log Out
               </Button>
+
+              <div className="pt-4 border-t">
+                <h4 className="text-sm font-medium mb-2 text-muted-foreground">App Maintenance</h4>
+                <Button
+                  variant="destructive"
+                  onClick={handleClearCacheAndClose}
+                  className="w-full sm:w-auto h-12"
+                  data-testid="button-clear-cache"
+                >
+                  Clear Cache & Close App
+                </Button>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Use this if you're experiencing issues. It will clear all app data from this device and attempt to close the app.
+                </p>
+              </div>
             </CardContent>
           </Card>
         </div>

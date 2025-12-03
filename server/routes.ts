@@ -1189,12 +1189,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           recurring: true,
           status: 'pending',
           paidDate: null,
-          kind: 'REGULAR',
+          kind: expense.kind, // Preserve kind (REGULAR or LOAN)
           linkedCardStatementId: null,
-          linkedLoanId: null,
+          linkedLoanId: expense.linkedLoanId, // Preserve linkedLoanId
         });
       }
 
+      // REMOVED: Do not automatically add all loans. They will be copied if they exist in recurringExpenses.
+      /*
       // Get all loans and add as expenses
       const loans = await storage.getLoans(userId);
       for (const loan of loans) {
@@ -1210,6 +1212,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           linkedLoanId: loan.id,
         });
       }
+      */
 
       // Get all credit cards and predict next month's statement dates
       const cards = await storage.getCreditCards(userId);

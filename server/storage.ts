@@ -22,7 +22,7 @@ import {
   type InsertExpense,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, asc, max, sql } from "drizzle-orm";
+import { eq, and, asc, max, sql, or } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -37,7 +37,7 @@ export interface IStorage {
   updateCreditCard(id: string, card: Partial<InsertCreditCard>): Promise<void>;
   deleteCreditCard(id: string): Promise<void>;
   updateCardsOrder(items: { id: string; displayOrder: number }[]): Promise<void>;
-  
+
   // Card statement operations
   getCardStatements(cardId: string, year: number, month: number): Promise<CardStatement[]>;
   getCardStatementsForMonth(userId: string, year: number, month: number): Promise<any[]>;
@@ -47,19 +47,19 @@ export interface IStorage {
   createCardStatement(statement: InsertCardStatement): Promise<CardStatement>;
   updateCardStatement(id: string, statement: Partial<InsertCardStatement>): Promise<void>;
   getCardById(cardId: string): Promise<CreditCard | undefined>;
-  
+
   // Loan operations
   getLoans(userId: string): Promise<Loan[]>;
   createLoan(userId: string, loan: InsertLoan): Promise<Loan>;
   updateLoan(id: string, loan: Partial<InsertLoan>): Promise<void>;
   deleteLoan(id: string): Promise<void>;
   updateLoansOrder(items: { id: string; displayOrder: number }[]): Promise<void>;
-  
+
   // Budget operations
   getBudget(userId: string, year: number, month: number): Promise<Budget | undefined>;
   createBudget(budget: InsertBudget): Promise<Budget>;
   updateBudgetBalanceUsed(budgetId: string, balanceUsed: string): Promise<void>;
-  
+
   // Income operations
   getIncomes(budgetId: string): Promise<Income[]>;
   createIncome(income: InsertIncome): Promise<Income>;
@@ -67,7 +67,7 @@ export interface IStorage {
   updateIncome(id: string, income: Partial<InsertIncome>): Promise<void>;
   deleteIncome(id: string): Promise<void>;
   updateIncomesOrder(items: { id: string; displayOrder: number }[]): Promise<void>;
-  
+
   // Expense operations
   getExpenses(budgetId: string): Promise<Expense[]>;
   getExpenseById(id: string): Promise<Expense | undefined>;
@@ -76,7 +76,7 @@ export interface IStorage {
   updateExpense(id: string, expense: Partial<InsertExpense>): Promise<void>;
   deleteExpense(id: string): Promise<void>;
   updateExpensesOrder(items: { id: string; displayOrder: number }[]): Promise<void>;
-  
+
   // Get recurring items for next month creation
   getRecurringIncomes(userId: string, year: number, month: number): Promise<Income[]>;
   getRecurringExpenses(userId: string, year: number, month: number): Promise<Expense[]>;
@@ -462,7 +462,10 @@ export class DatabaseStorage implements IStorage {
         and(
           eq(expenses.budgetId, budget.id),
           eq(expenses.recurring, true),
-          eq(expenses.kind, 'REGULAR')
+          or(
+            eq(expenses.kind, 'REGULAR'),
+            eq(expenses.kind, 'LOAN')
+          )
         )
       );
   }

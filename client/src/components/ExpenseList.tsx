@@ -155,7 +155,7 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
-            {(expense.kind === 'REGULAR' || expense.kind === 'CARD_BILL') && (
+            {(expense.kind === 'REGULAR' || expense.kind === 'CARD_BILL' || expense.kind === 'LOAN') && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -244,7 +244,7 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
               <Pencil className="h-4 w-4" />
             </Button>
           )}
-          {(expense.kind === 'REGULAR' || expense.kind === 'CARD_BILL') && (
+          {(expense.kind === 'REGULAR' || expense.kind === 'CARD_BILL' || expense.kind === 'LOAN') && (
             <Button
               variant="ghost"
               size="icon"
