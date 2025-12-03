@@ -12,10 +12,10 @@ interface KPICardProps {
   'data-testid'?: string;
 }
 
-export function KPICard({ 
-  label, 
-  amount, 
-  subtext, 
+export function KPICard({
+  label,
+  amount,
+  subtext,
   icon: Icon,
   variant = 'default',
   className,
@@ -36,21 +36,21 @@ export function KPICard({
   };
 
   return (
-    <Card className={cn('min-h-32', variantStyles[variant], className)} data-testid={testId}>
-      <CardHeader className="pb-2">
+    <Card className={cn('min-h-24 sm:min-h-28', variantStyles[variant], className)} data-testid={testId}>
+      <CardHeader className="pb-1 sm:pb-2 p-3 sm:p-6">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {label}
           </span>
-          {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
+          {Icon && <Icon className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground" />}
         </div>
       </CardHeader>
-      <CardContent>
-        <div className={cn("text-2xl sm:text-3xl font-bold font-mono", textStyles[variant])} data-testid={`${testId}-amount`}>
+      <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+        <div className={cn("text-xl sm:text-2xl md:text-3xl font-bold font-mono", textStyles[variant])} data-testid={`${testId}-amount`}>
           {amount}
         </div>
         {subtext && (
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1" data-testid={`${testId}-subtext`}>
+          <p className="text-[10px] sm:text-xs md:text-sm text-muted-foreground mt-0.5 sm:mt-1" data-testid={`${testId}-subtext`}>
             {subtext}
           </p>
         )}

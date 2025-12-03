@@ -815,7 +815,7 @@ export default function Home() {
         ) : (
           <div className="space-y-6">
             {/* KPI Cards */}
-            <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 ${
+            <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3 ${
               // Show 6 columns when there are unpaid card expenses, otherwise 5
               expenses.some(exp => exp.kind === 'CARD_BILL' && exp.status === 'pending') ? 'xl:grid-cols-6' : 'xl:grid-cols-5'
               }`}>
