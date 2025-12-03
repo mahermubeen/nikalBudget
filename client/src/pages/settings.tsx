@@ -278,7 +278,7 @@ export default function Settings() {
         // but for PWA/standalone mode window.close() often works or at least we leave the user in a clean state.
         // If it doesn't close, we can redirect to a "goodbye" page or reload to show login.
         // For now, let's try to reload to login as a fallback which effectively "restarts" the app state.
-        window.location.href = '/api/login';
+        window.location.href = '/';
       }, 1000);
 
     } catch (error) {
