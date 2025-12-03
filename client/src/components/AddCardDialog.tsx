@@ -146,7 +146,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Credit Card' : 'Add Credit Card'}</DialogTitle>
           </DialogHeader>
-          
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="nickname">Nickname *</Label>
@@ -281,7 +281,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
             )}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row gap-2">
             <Button
               type="button"
               variant="outline"

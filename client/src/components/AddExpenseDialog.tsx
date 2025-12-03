@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
 import { parseAmount } from "@/lib/currency";
-import type { Expense, CreditCard } from "@shared/schema";
+import type { Expense, CreditCard, Loan } from "@shared/schema";
 
 interface CardStatement {
   id: string;
@@ -22,21 +22,23 @@ interface CardStatement {
 interface AddExpenseDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onAdd: (data: { label: string; amount: string; recurring: boolean; statementId?: string }) => void;
+  onAdd: (data: { label: string; amount: string; recurring: boolean; statementId?: string; linkedLoanId?: string }) => void;
   onUpdate?: (id: string, data: { label: string; amount: string; recurring: boolean }) => void;
   initialData?: Expense | null;
   isPending?: boolean;
   cards?: CreditCard[];
+  loans?: Loan[];
   userId?: string;
   currentYear?: number;
   currentMonth?: number;
 }
 
-export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialData, isPending, cards = [], userId, currentYear, currentMonth }: AddExpenseDialogProps) {
+export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialData, isPending, cards = [], loans = [], userId, currentYear, currentMonth }: AddExpenseDialogProps) {
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [recurring, setRecurring] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | undefined>(undefined);
+  const [selectedLoanId, setSelectedLoanId] = useState<string | undefined>(undefined);
   const [statements, setStatements] = useState<CardStatement[]>([]);
   const [selectedStatementId, setSelectedStatementId] = useState<string | undefined>(undefined);
   const [loadingStatements, setLoadingStatements] = useState(false);
@@ -104,6 +106,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
       setAmount(initialData.amount);
       setRecurring(initialData.recurring);
       setSelectedCardId(undefined); // Card expenses can't be edited to link to cards
+      setSelectedLoanId(undefined);
       setSelectedStatementId(undefined);
     } else if (open && !initialData) {
       // Reset form when adding new
@@ -111,6 +114,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
       setAmount("");
       setRecurring(false);
       setSelectedCardId(undefined);
+      setSelectedLoanId(undefined);
       setSelectedStatementId(undefined);
     }
   }, [open, initialData]);
@@ -128,7 +132,13 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
     if (initialData && onUpdate) {
       onUpdate(initialData.id, { label: label.trim(), amount, recurring });
     } else {
-      const expenseData = { label: label.trim(), amount, recurring, statementId: selectedStatementId };
+      const expenseData = {
+        label: label.trim(),
+        amount,
+        recurring,
+        statementId: selectedStatementId,
+        linkedLoanId: selectedLoanId && selectedLoanId !== "none" ? selectedLoanId : undefined
+      };
       console.log('[AddExpenseDialog] Submitting expense:', expenseData);
       onAdd(expenseData);
     }
@@ -155,7 +165,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Expense' : 'Add Expense'}</DialogTitle>
           </DialogHeader>
-          
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="label">Label</Label>
@@ -207,6 +217,39 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
               </div>
             )}
 
+            {!isEditMode && loans && loans.length > 0 && !selectedCardId && (
+              <div className="space-y-2">
+                <Label htmlFor="loan">Loan (Optional)</Label>
+                <Select value={selectedLoanId || "none"} onValueChange={(value) => {
+                  setSelectedLoanId(value === "none" ? undefined : value);
+                  if (value !== "none") {
+                    // Auto-fill amount and label from loan
+                    const loan = loans.find(l => l.id === value);
+                    if (loan) {
+                      setLabel(loan.name);
+                      setAmount(loan.installmentAmount);
+                      setRecurring(true);
+                    }
+                  }
+                }}>
+                  <SelectTrigger className="h-12" data-testid="select-expense-loan">
+                    <SelectValue placeholder="Select loan if this is a loan payment" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None (Regular Expense)</SelectItem>
+                    {loans.map((loan) => (
+                      <SelectItem key={loan.id} value={loan.id}>
+                        {loan.name} ({parseAmount(loan.installmentAmount)})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Select a loan if this expense is a loan installment
+                </p>
+              </div>
+            )}
+
             {!isEditMode && selectedCardId && selectedCardId !== "none" && (
               <div className="space-y-2">
                 <Label htmlFor="statement">Statement Period <span className="text-destructive">*</span></Label>
@@ -253,7 +296,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row gap-2">
             <Button
               type="button"
               variant="outline"

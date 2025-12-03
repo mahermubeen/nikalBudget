@@ -51,7 +51,7 @@ interface LoansData {
 export default function Home() {
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
-  
+
   // Current month state
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -196,7 +196,7 @@ export default function Home() {
 
   // Add expense mutation
   const addExpense = useMutation({
-    mutationFn: async (data: { label: string; amount: string; recurring: boolean; statementId?: string }) => {
+    mutationFn: async (data: { label: string; amount: string; recurring: boolean; statementId?: string; linkedLoanId?: string }) => {
       await apiRequest('POST', `/api/budgets/${year}/${month}/expenses`, data);
     },
     onSuccess: () => {
@@ -779,9 +779,9 @@ export default function Home() {
   return (
     <div className="min-h-screen flex flex-col">
       <Header onLogout={handleLogout} />
-      
+
       <main className="flex-1 container mx-auto px-4 py-6 max-w-6xl">
-        <MonthSwitcher 
+        <MonthSwitcher
           year={year}
           month={month}
           onPrevious={handlePreviousMonth}
@@ -798,7 +798,7 @@ export default function Home() {
             <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 ${
               // Show 6 columns when there are unpaid card expenses, otherwise 5
               expenses.some(exp => exp.kind === 'CARD_BILL' && exp.status === 'pending') ? 'xl:grid-cols-6' : 'xl:grid-cols-5'
-            }`}>
+              }`}>
               <KPICard
                 label="Income"
                 amount={formatCurrency(incomeTotal, currencyCode)}
@@ -1044,6 +1044,7 @@ export default function Home() {
         initialData={editingExpense}
         isPending={addExpense.isPending || updateExpense.isPending}
         cards={cards}
+        loans={loans}
         currentYear={year}
         currentMonth={month}
       />

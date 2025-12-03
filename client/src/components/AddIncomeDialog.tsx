@@ -56,7 +56,7 @@ export function AddIncomeDialog({ open, onOpenChange, onAdd, onUpdate, initialDa
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Income' : 'Add Income'}</DialogTitle>
           </DialogHeader>
-          
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="source">Source</Label>
@@ -99,7 +99,7 @@ export function AddIncomeDialog({ open, onOpenChange, onAdd, onUpdate, initialDa
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row gap-2">
             <Button
               type="button"
               variant="outline"

@@ -452,6 +452,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log('Fetched loans:', loans.length);
 
       // Automatically create loan expenses if they don't exist (batch creation)
+      // REMOVED: Loans are no longer automatically added as expenses. User must add them manually.
+      /*
       const loansNeedingExpenses = loans.filter(loan =>
         !expenses.some(exp => exp.kind === 'LOAN' && exp.linkedLoanId === loan.id)
       );
@@ -475,6 +477,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         );
         expenses.push(...newExpenses);
       }
+      */
 
       // Helper function to safely parse decimal values
       const safeParseFloat = (value: any): number => {
@@ -728,13 +731,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = getUserId(req);
       const year = parseInt(req.params.year);
       const month = parseInt(req.params.month);
-      const { label, amount, recurring, statementId } = req.body;
+      const { label, amount, recurring, statementId, linkedLoanId } = req.body;
 
       console.log(`[CREATE EXPENSE] Received request for ${year}/${month}:`, {
         label,
         amount,
         recurring,
         statementId,
+        linkedLoanId,
         userId,
       });
 
@@ -750,6 +754,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       let expenseKind = 'REGULAR';
       let linkedCardStatementId = null;
+      let linkedLoanIdToSave = null;
 
       // If statementId is provided, this is a card bill expense
       if (statementId) {
@@ -781,8 +786,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         expenseKind = 'CARD_BILL';
         linkedCardStatementId = statement.id;
+      } else if (linkedLoanId) {
+        console.log(`[CREATE EXPENSE] LinkedLoanId provided: ${linkedLoanId}`);
+        expenseKind = 'LOAN';
+        linkedLoanIdToSave = linkedLoanId;
       } else {
-        console.log(`[CREATE EXPENSE] No statementId provided, creating REGULAR expense`);
+        console.log(`[CREATE EXPENSE] No statementId or linkedLoanId provided, creating REGULAR expense`);
       }
 
       const expense = await storage.createExpense({
@@ -794,7 +803,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         paidDate: null,
         kind: expenseKind,
         linkedCardStatementId,
-        linkedLoanId: null,
+        linkedLoanId: linkedLoanIdToSave,
       });
 
       console.log(`[CREATE EXPENSE] Created expense:`, {
@@ -977,8 +986,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const allExpenses = await storage.getExpenses(expense.budgetId);
           const otherCardExpenses = allExpenses.filter(
             exp => exp.kind === 'CARD_BILL' &&
-                   exp.linkedCardStatementId === expense.linkedCardStatementId &&
-                   exp.id !== expense.id
+              exp.linkedCardStatementId === expense.linkedCardStatementId &&
+              exp.id !== expense.id
           );
 
           // If no other expenses linked to this statement, reset it to defaults
@@ -1208,15 +1217,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Create date string for current month's statement day
         const currentStatementDay = Math.min(card.statementDay, getDaysInMonth(year, month));
         const currentDueDay = Math.min(card.dueDay, getDaysInMonth(year, month));
-        
+
         // For next month, predict statement and due dates
         const nextStatementDay = Math.min(card.statementDay, getDaysInMonth(nextYear, nextMonth));
-        
+
         // Calculate next month due date by adding day difference
         const statementDate = new Date(nextYear, nextMonth - 1, nextStatementDay);
         const dueDate = new Date(statementDate);
         dueDate.setDate(dueDate.getDate() + card.dayDifference);
-        
+
         // Create card statement with default values (user can edit)
         await storage.createCardStatement({
           cardId: card.id,

@@ -69,7 +69,7 @@ export function AddLoanDialog({ open, onOpenChange, onAdd, onUpdate, initialData
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Loan' : 'Add Loan'}</DialogTitle>
           </DialogHeader>
-          
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="name">Loan Name</Label>
@@ -112,12 +112,10 @@ export function AddLoanDialog({ open, onOpenChange, onAdd, onUpdate, initialData
               />
             </div>
 
-            <p className="text-xs text-muted-foreground">
-              Loans are automatically recurring and will appear in monthly expenses
-            </p>
+            {/* Removed: Loans are no longer automatically recurring */}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row gap-2">
             <Button
               type="button"
               variant="outline"
