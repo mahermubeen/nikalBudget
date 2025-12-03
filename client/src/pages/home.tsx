@@ -188,6 +188,11 @@ export default function Home() {
     }
   };
 
+  const handleMonthYearChange = (newYear: number, newMonth: number) => {
+    setYear(newYear);
+    setMonth(newMonth);
+  };
+
   // Add income mutation
   const addIncome = useMutation({
     mutationFn: async (data: { source: string; amount: string; recurring: boolean }) => {
@@ -806,6 +811,7 @@ export default function Home() {
           month={month}
           onPrevious={handlePreviousMonth}
           onNext={handleNextMonth}
+          onMonthYearChange={handleMonthYearChange}
         />
 
         {budgetLoading ? (
