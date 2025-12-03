@@ -39,6 +39,7 @@ interface Expense {
   createdAt: Date | null;
   linkedCardStatementId: string | null;
   linkedLoanId: string | null;
+  dueDate: string | null;
 }
 
 interface ExpenseListProps {
@@ -135,6 +136,11 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
               </Badge>
             )}
             <StatusBadge status={expense.status as 'pending' | 'done'} />
+            {expense.dueDate && (expense.kind === 'CARD_BILL' || expense.kind === 'LOAN') && (
+              <span className="text-xs text-muted-foreground" data-testid={`text-expense-due-date-${expense.id}`}>
+                Due: {formatDate(expense.dueDate)}
+              </span>
+            )}
             {expense.paidDate && (
               <span className="text-xs text-muted-foreground" data-testid={`text-expense-paid-date-${expense.id}`}>
                 Paid: {formatDate(expense.paidDate)}
@@ -219,6 +225,11 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
           </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             <StatusBadge status={expense.status as 'pending' | 'done'} />
+            {expense.dueDate && (expense.kind === 'CARD_BILL' || expense.kind === 'LOAN') && (
+              <span className="text-xs text-muted-foreground" data-testid={`text-expense-due-date-${expense.id}`}>
+                Due: {formatDate(expense.dueDate)}
+              </span>
+            )}
             {expense.paidDate && (
               <span className="text-xs text-muted-foreground" data-testid={`text-expense-paid-date-${expense.id}`}>
                 Paid: {formatDate(expense.paidDate)}

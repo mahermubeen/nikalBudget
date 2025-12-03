@@ -615,10 +615,38 @@ async function registerRoutes(app: express.Express) {
         calculatedNeed: need.toFixed(2),
       });
 
+      // Enrich expenses with due dates from card statements and loans
+      const enrichedExpenses = await Promise.all(
+        expenses.map(async (expense: any) => {
+          let dueDate = null;
+
+          // For card bill expenses, get due date from linked card statement
+          if (expense.kind === 'CARD_BILL' && expense.linkedCardStatementId) {
+            const statement = await storage.getCardStatementById(expense.linkedCardStatementId);
+            if (statement) {
+              dueDate = statement.dueDate;
+            }
+          }
+          // For loan expenses, get due date from linked loan
+          else if (expense.kind === 'LOAN' && expense.linkedLoanId) {
+            const loans = await storage.getLoans(userId);
+            const loan = loans.find(l => l.id === expense.linkedLoanId);
+            if (loan) {
+              dueDate = loan.nextDueDate;
+            }
+          }
+
+          return {
+            ...expense,
+            dueDate,
+          };
+        })
+      );
+
       res.json({
         budget,
         incomes,
-        expenses,
+        expenses: enrichedExpenses,
         cardStatements,
         totals: {
           incomeTotal,

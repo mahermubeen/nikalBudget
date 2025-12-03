@@ -599,10 +599,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         calculatedNeed: need.toFixed(2),
       });
 
+      // Enrich expenses with due dates from card statements and loans
+      const enrichedExpenses = expenses.map((expense: any) => {
+        let dueDate = null;
+
+        // For card bill expenses, get due date from linked card statement
+        if (expense.kind === 'CARD_BILL' && expense.cardStatement) {
+          dueDate = expense.cardStatement.dueDate;
+        }
+        // For loan expenses, get due date from linked loan
+        else if (expense.kind === 'LOAN' && expense.loan) {
+          dueDate = expense.loan.nextDueDate;
+        }
+
+        return {
+          ...expense,
+          dueDate,
+          // Remove the nested objects to keep response clean
+          cardStatement: undefined,
+          loan: undefined,
+        };
+      });
+
       res.json({
         budget,
         incomes,
-        expenses,
+        expenses: enrichedExpenses,
         cardStatements,
         totals: {
           incomeTotal,

@@ -23,10 +23,15 @@ import { Loader2, TrendingDown, Wallet, CreditCard, Calculator, ArrowRight } fro
 import { isUnauthorizedError } from "@/lib/authUtils";
 import type { Budget, Income, Expense, CreditCard as Card, Loan } from "@shared/schema";
 
+// Extended Expense type with dueDate field added by backend
+interface ExpenseWithDueDate extends Expense {
+  dueDate: string | null;
+}
+
 interface BudgetData {
   budget: Budget;
   incomes: Income[];
-  expenses: Expense[];
+  expenses: ExpenseWithDueDate[];
   cardStatements: any[];
   totals: {
     incomeTotal: number;
@@ -148,6 +153,21 @@ export default function Home() {
   const balanceUsed = totals.balanceUsed;
   const balance = totals.balance;
   const need = totals.need;
+
+  // Determine what type of expense the "need" is for
+  // This matches the backend logic in routes.ts lines 572-589
+  const pendingCardBills = expenses
+    .filter(exp => exp.kind === 'CARD_BILL' && exp.status === 'pending')
+    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
+
+  const pendingNonCardExpenses = expenses
+    .filter(exp => exp.kind !== 'CARD_BILL' && exp.status === 'pending')
+    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
+
+  // Determine if need is for card bills or non-card expenses
+  const needIsForCards = pendingCardBills > 0 && balance < pendingCardBills;
+  const expenseTypeText = needIsForCards ? 'card expenses' : 'non-card expenses';
+
 
   // Month navigation
   const handlePreviousMonth = () => {
@@ -860,7 +880,7 @@ export default function Home() {
                         <p className="text-sm text-muted-foreground mt-1">
                           You need <span className="font-mono font-bold text-yellow-600 dark:text-yellow-500" data-testid="text-need-amount">
                             {formatCurrency(need, currencyCode)}
-                          </span> to cover non-card expenses
+                          </span> to cover {expenseTypeText}
                         </p>
                       </>
                     ) : balanceUsed > 0 ? (

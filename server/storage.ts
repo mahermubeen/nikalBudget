@@ -322,6 +322,10 @@ export class DatabaseStorage implements IStorage {
         },
         expenses: {
           orderBy: [asc(expenses.displayOrder), asc(expenses.createdAt)],
+          with: {
+            cardStatement: true,
+            loan: true,
+          },
         },
       },
     });
