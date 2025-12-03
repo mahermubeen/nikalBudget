@@ -475,6 +475,8 @@ async function registerRoutes(app: express.Express) {
       console.log('Fetched card statements:', cardStatements.length);
 
       // Automatically create loan expenses if they don't exist
+      // REMOVED: Loans are no longer automatically added as expenses. User must add them manually.
+      /*
       const loans = await storage.getLoans(userId);
       console.log('Fetched loans:', loans.length);
       for (const loan of loans) {
@@ -496,6 +498,7 @@ async function registerRoutes(app: express.Express) {
           expenses.push(newExpense);
         }
       }
+      */
 
       // Helper function to safely parse decimal values
       const safeParseFloat = (value: any): number => {
@@ -743,13 +746,14 @@ async function registerRoutes(app: express.Express) {
       const userId = getUserId(req);
       const year = parseInt(req.params.year);
       const month = parseInt(req.params.month);
-      const { label, amount, recurring, statementId } = req.body;
+      const { label, amount, recurring, statementId, linkedLoanId } = req.body;
 
       console.log(`[CREATE EXPENSE] Received request for ${year}/${month}:`, {
         label,
         amount,
         recurring,
         statementId,
+        linkedLoanId,
         userId,
       });
 
@@ -764,6 +768,7 @@ async function registerRoutes(app: express.Express) {
 
       let expenseKind = 'REGULAR';
       let linkedCardStatementId = null;
+      let linkedLoanIdToSave = null;
 
       // If statementId is provided, this is a card bill expense
       if (statementId) {
@@ -795,8 +800,12 @@ async function registerRoutes(app: express.Express) {
 
         expenseKind = 'CARD_BILL';
         linkedCardStatementId = statement.id;
+      } else if (linkedLoanId) {
+        console.log(`[CREATE EXPENSE] LinkedLoanId provided: ${linkedLoanId}`);
+        expenseKind = 'LOAN';
+        linkedLoanIdToSave = linkedLoanId;
       } else {
-        console.log(`[CREATE EXPENSE] No statementId provided, creating REGULAR expense`);
+        console.log(`[CREATE EXPENSE] No statementId or linkedLoanId provided, creating REGULAR expense`);
       }
 
       const expense = await storage.createExpense({
@@ -808,7 +817,7 @@ async function registerRoutes(app: express.Express) {
         paidDate: null,
         kind: expenseKind,
         linkedCardStatementId,
-        linkedLoanId: null,
+        linkedLoanId: linkedLoanIdToSave,
       });
 
       console.log(`[CREATE EXPENSE] Created expense:`, {
@@ -991,8 +1000,8 @@ async function registerRoutes(app: express.Express) {
           const allExpenses = await storage.getExpenses(expense.budgetId);
           const otherCardExpenses = allExpenses.filter(
             exp => exp.kind === 'CARD_BILL' &&
-                   exp.linkedCardStatementId === expense.linkedCardStatementId &&
-                   exp.id !== expense.id
+              exp.linkedCardStatementId === expense.linkedCardStatementId &&
+              exp.id !== expense.id
           );
 
           // If no other expenses linked to this statement, reset it to defaults
