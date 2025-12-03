@@ -98,8 +98,8 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
           <CreditCard className="h-4 w-4 text-primary" />
         </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="font-semibold text-sm mb-1 truncate" data-testid={`text-card-nickname-${card.id}`}>
+        <div className="flex-1 min-w-0 overflow-hidden">
+          <div className="font-semibold text-sm mb-1 break-words" data-testid={`text-card-nickname-${card.id}`}>
             {card.nickname}
           </div>
           <div className="text-xs text-muted-foreground mb-1">

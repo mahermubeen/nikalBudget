@@ -85,9 +85,9 @@ function SortableLoanItem({ loan, currencyCode, onEdit, onDelete }: SortableLoan
           <DollarSign className="h-4 w-4 text-yellow-600 dark:text-yellow-500" />
         </div>
 
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="font-semibold text-sm truncate" data-testid={`text-loan-name-${loan.id}`}>
+            <span className="font-semibold text-sm break-words flex-1" data-testid={`text-loan-name-${loan.id}`}>
               {loan.name}
             </span>
             <div className="font-mono font-semibold text-sm whitespace-nowrap flex-shrink-0" data-testid={`text-loan-amount-${loan.id}`}>
