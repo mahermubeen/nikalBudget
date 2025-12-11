@@ -79,7 +79,7 @@ export function AddIncomeDialog({ open, onOpenChange, onAdd, onUpdate, initialDa
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(parseAmount(e.target.value))}
-                placeholder="0.00"
+                placeholder="0"
                 className="h-12 font-mono"
                 data-testid="input-income-amount"
                 required

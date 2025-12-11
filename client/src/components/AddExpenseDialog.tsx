@@ -188,7 +188,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(parseAmount(e.target.value))}
-                placeholder="0.00"
+                placeholder="0"
                 className="h-12 font-mono"
                 data-testid="input-expense-amount"
                 required

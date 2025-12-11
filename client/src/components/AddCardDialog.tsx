@@ -240,7 +240,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
                 type="number"
                 value={totalLimit}
                 onChange={(e) => setTotalLimit(e.target.value)}
-                placeholder="250000"
+                placeholder="0"
                 className="h-12 font-mono"
                 data-testid="input-card-total-limit"
                 min="0"
@@ -258,7 +258,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
                 type="number"
                 value={availableLimit}
                 onChange={(e) => setAvailableLimit(e.target.value)}
-                placeholder="200000"
+                placeholder="0"
                 className="h-12 font-mono"
                 data-testid="input-card-available-limit"
                 min="0"

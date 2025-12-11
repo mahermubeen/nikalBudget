@@ -92,7 +92,7 @@ export function AddLoanDialog({ open, onOpenChange, onAdd, onUpdate, initialData
                 inputMode="decimal"
                 value={installmentAmount}
                 onChange={(e) => setInstallmentAmount(parseAmount(e.target.value))}
-                placeholder="0.00"
+                placeholder="0"
                 className="h-12 font-mono"
                 data-testid="input-loan-amount"
                 required
