@@ -716,12 +716,16 @@ async function registerRoutes(app: express.Express) {
       const userId = getUserId(req); // Need this to find cards
 
       // Get the income first
-      // Use db directly to find income by ID since storage interface is limited.
+      // Better approach: Use db directly to find income by ID since storage interface is limited.
       const [income] = await db.select().from(incomes).where(eq(incomes.id, id));
 
       if (income) {
-        if (income.source.startsWith('Cash-out – ')) {
-          const nickname = income.source.replace('Cash-out – ', '').trim();
+        // Match "Cash-out" followed by space, hyphen/en-dash, space, then capture nickname
+        // Handles both "–" (en-dash, used in creation) and "-" (hyphen, potentially user entered)
+        const match = income.source.match(/^Cash-out [–-] (.*)/);
+
+        if (match) {
+          const nickname = match[1].trim();
           const cards = await storage.getCreditCards(userId);
           const card = cards.find(c => c.nickname === nickname);
 
@@ -784,6 +788,35 @@ async function registerRoutes(app: express.Express) {
   app.delete('/api/incomes/:id', isAuthenticated, async (req: any, res) => {
     try {
       const { id } = req.params;
+      const userId = getUserId(req);
+
+      // Get the income first to check if it's a cash-out
+      const [income] = await db.select().from(incomes).where(eq(incomes.id, id));
+
+      if (income) {
+        // Check if it's a cash-out
+        const match = income.source.match(/^Cash-out [–-] (.*)/);
+
+        // Only restore limit if the cash-out was marked as 'done' (meaning money was withdrawn)
+        if (match && income.status === 'done') {
+          const nickname = match[1].trim();
+          const cards = await storage.getCreditCards(userId);
+          const card = cards.find(c => c.nickname === nickname);
+
+          if (card) {
+            const amountToRestore = parseFloat(income.amount);
+            const currentAvailableLimit = parseFloat(card.availableLimit || '0');
+            const newAvailableLimit = currentAvailableLimit + amountToRestore;
+
+            console.log(`[INCOME DELETE] Cash-out deleted. Restoring limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+
+            await storage.updateCreditCard(card.id, {
+              availableLimit: newAvailableLimit.toFixed(2)
+            });
+          }
+        }
+      }
+
       await storage.deleteIncome(id);
       res.json({ message: "Income deleted successfully" });
     } catch (error) {
