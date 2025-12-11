@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -55,14 +55,8 @@ export function CashOutPlanner({
     return new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime();
   });
 
-  // Initialize withdrawals with smart suggestion when dialog opens
-  useEffect(() => {
-    if (open) {
-      const suggestedWithdrawals = suggestPlan();
-      setWithdrawals(suggestedWithdrawals);
-      setErrors({});
-    }
-  }, [open, cards, need]);
+  // Track previous open state to detect opening transition
+  const wasOpenRef = useRef(open);
 
   // Smart suggestion algorithm: use cards sorted by available limit (larger first)
   const suggestPlan = (): Record<string, number> => {
@@ -84,6 +78,20 @@ export function CashOutPlanner({
 
     return withdrawals;
   };
+
+  // Initialize withdrawals with smart suggestion when dialog opens
+  useEffect(() => {
+    // Only run when opening (transition from closed to open)
+    // If it's open now, but wasn't before, that's an "Open" event.
+    if (open && !wasOpenRef.current) {
+      const suggestedWithdrawals = suggestPlan();
+      setWithdrawals(suggestedWithdrawals);
+      setErrors({});
+    }
+
+    // Update ref for next render
+    wasOpenRef.current = open;
+  }, [open, cards, need]);
 
   const handleWithdrawalChange = (cardId: string, value: number) => {
     const card = cards.find(c => c.id === cardId);
@@ -216,8 +224,9 @@ export function CashOutPlanner({
                           id={`input-${card.id}`}
                           type="text"
                           inputMode="numeric"
-                          value={withdrawal.toString()}
+                          value={withdrawal === 0 ? "" : withdrawal.toString()}
                           onChange={(e) => handleInputChange(card.id, e.target.value)}
+                          placeholder="0"
                           className="h-10 font-mono text-right"
                           data-testid={`input-card-${card.id}`}
                         />

@@ -168,6 +168,10 @@ export default function Home() {
   const needIsForCards = pendingCardBills > 0 && balance < pendingCardBills;
   const expenseTypeText = needIsForCards ? 'card expenses' : 'non-card expenses';
 
+  // Calculate actual total withdrawn from incomes for accuracy (fixes stale balanceUsed issue)
+  const totalWithdrawn = incomes
+    .filter(inc => inc.source.startsWith('Cash-out –'))
+    .reduce((sum, inc) => sum + parseFloat(inc.amount), 0);
 
   // Month navigation
   const handlePreviousMonth = () => {
@@ -218,6 +222,15 @@ export default function Home() {
       toast({ title: "Error", description: "Failed to add income", variant: "destructive" });
     },
   });
+
+  // ... (rest of mutations) ...
+
+  // Find where the JSX starts for the banner to replace logic there too
+  // Wait, I can't replace everything in one go easily if it's too far apart.
+  // I will just add the calculation first.
+
+  /* Retrying with smaller chunks */
+  /* Actually, let's just insert the calculation first. */
 
   // Add expense mutation
   const addExpense = useMutation({
@@ -891,12 +904,12 @@ export default function Home() {
                           </span> to cover {expenseTypeText}
                         </p>
                       </>
-                    ) : balanceUsed > 0 ? (
+                    ) : totalWithdrawn > 0 ? (
                       <>
                         <h3 className="text-lg font-semibold">Cash-Out Plan Active</h3>
                         <p className="text-sm text-muted-foreground mt-1">
                           Total withdrawn: <span className="font-mono font-bold text-green-600 dark:text-green-500">
-                            {formatCurrency(balanceUsed, currencyCode)}
+                            {formatCurrency(totalWithdrawn, currencyCode)}
                           </span> from credit cards
                         </p>
                       </>
