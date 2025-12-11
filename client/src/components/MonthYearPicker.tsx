@@ -103,7 +103,7 @@ export function MonthYearPicker({ open, onOpenChange, currentYear, currentMonth,
                     </div>
                 </div>
 
-                <DialogFooter className="flex-row gap-2 sm:gap-0">
+                <DialogFooter className="flex flex-row justify-end gap-2">
                     <Button variant="outline" onClick={handleCancel} className="flex-1 sm:flex-none">
                         Cancel
                     </Button>

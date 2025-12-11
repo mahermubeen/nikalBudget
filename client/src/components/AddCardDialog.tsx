@@ -281,7 +281,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
             )}
           </div>
 
-          <DialogFooter className="flex-row gap-2">
+          <DialogFooter className="flex flex-row justify-end gap-2">
             <Button
               type="button"
               variant="outline"

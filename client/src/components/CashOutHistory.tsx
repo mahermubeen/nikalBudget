@@ -131,12 +131,12 @@ export function CashOutHistory({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="flex flex-row justify-end gap-2">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="h-12 w-full"
+            className="h-12 w-full sm:w-auto"
           >
             Close
           </Button>

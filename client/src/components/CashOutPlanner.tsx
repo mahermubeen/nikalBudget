@@ -148,7 +148,7 @@ export function CashOutPlanner({
         <DialogHeader>
           <DialogTitle>Cash-Out Planner</DialogTitle>
         </DialogHeader>
-        
+
         <div className="space-y-6 py-4">
           {/* Summary */}
           <div className="grid grid-cols-2 gap-4">
@@ -179,62 +179,62 @@ export function CashOutPlanner({
           {/* Card Withdrawal Sliders */}
           {sortedCards.length > 0 && (
             <div className="space-y-4">
-                {sortedCards.map((card) => {
-                  const withdrawal = withdrawals[card.id] || 0;
-                  const error = errors[card.id];
+              {sortedCards.map((card) => {
+                const withdrawal = withdrawals[card.id] || 0;
+                const error = errors[card.id];
 
-                  return (
-                    <div key={card.id} className="space-y-3 p-4 border rounded-lg" data-testid={`planner-card-${card.id}`}>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="font-semibold">{card.nickname}</div>
-                          <div className="text-sm text-muted-foreground">
-                            Limit: {formatCurrency(card.availableLimit, currencyCode)}
-                          </div>
-                        </div>
-                        <div className="font-mono font-bold text-primary">
-                          {formatCurrency(withdrawal, currencyCode)}
+                return (
+                  <div key={card.id} className="space-y-3 p-4 border rounded-lg" data-testid={`planner-card-${card.id}`}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold">{card.nickname}</div>
+                        <div className="text-sm text-muted-foreground">
+                          Limit: {formatCurrency(card.availableLimit, currencyCode)}
                         </div>
                       </div>
-
-                      <div className="space-y-2">
-                        <Slider
-                          value={[withdrawal]}
-                          onValueChange={([value]) => handleWithdrawalChange(card.id, value)}
-                          max={card.availableLimit}
-                          step={100}
-                          className="w-full"
-                          data-testid={`slider-card-${card.id}`}
-                        />
-
-                        {/* Input field for manual entry */}
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor={`input-${card.id}`} className="text-xs whitespace-nowrap">
-                            Amount:
-                          </Label>
-                          <Input
-                            id={`input-${card.id}`}
-                            type="text"
-                            inputMode="numeric"
-                            value={withdrawal.toString()}
-                            onChange={(e) => handleInputChange(card.id, e.target.value)}
-                            className="h-10 font-mono text-right"
-                            data-testid={`input-card-${card.id}`}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>0</span>
-                          <span>{formatCurrency(card.availableLimit, currencyCode)}</span>
-                        </div>
+                      <div className="font-mono font-bold text-primary">
+                        {formatCurrency(withdrawal, currencyCode)}
                       </div>
-
-                      {error && (
-                        <p className="text-sm text-destructive">{error}</p>
-                      )}
                     </div>
-                  );
-                })}
+
+                    <div className="space-y-2">
+                      <Slider
+                        value={[withdrawal]}
+                        onValueChange={([value]) => handleWithdrawalChange(card.id, value)}
+                        max={card.availableLimit}
+                        step={100}
+                        className="w-full"
+                        data-testid={`slider-card-${card.id}`}
+                      />
+
+                      {/* Input field for manual entry */}
+                      <div className="flex items-center gap-2">
+                        <Label htmlFor={`input-${card.id}`} className="text-xs whitespace-nowrap">
+                          Amount:
+                        </Label>
+                        <Input
+                          id={`input-${card.id}`}
+                          type="text"
+                          inputMode="numeric"
+                          value={withdrawal.toString()}
+                          onChange={(e) => handleInputChange(card.id, e.target.value)}
+                          className="h-10 font-mono text-right"
+                          data-testid={`input-card-${card.id}`}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span>0</span>
+                        <span>{formatCurrency(card.availableLimit, currencyCode)}</span>
+                      </div>
+                    </div>
+
+                    {error && (
+                      <p className="text-sm text-destructive">{error}</p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -250,7 +250,7 @@ export function CashOutPlanner({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="flex flex-row justify-end gap-2">
           <Button
             type="button"
             variant="outline"

@@ -307,6 +307,7 @@ export default function Home() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
+      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
     },
     onError: (error: Error) => {
       if (isUnauthorizedError(error)) {
@@ -358,6 +359,7 @@ export default function Home() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
+      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
       toast({ title: "Income deleted successfully" });
     },
     onError: (error: Error) => {
