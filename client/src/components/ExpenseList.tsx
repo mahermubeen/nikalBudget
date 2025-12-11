@@ -278,9 +278,12 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
 }
 
 export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onEdit, onDelete, onReorder, pendingStatusId, deletingId, isAnyMutationPending }: ExpenseListProps) {
-  const total = useMemo(() => expenses.reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0), [expenses]);
-  const nonCardTotal = useMemo(() => expenses
-    .filter(exp => exp.kind !== 'CARD_BILL')
+  const totalPaid = useMemo(() => expenses
+    .filter(exp => exp.status === 'done')
+    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0), [expenses]);
+
+  const totalPending = useMemo(() => expenses
+    .filter(exp => exp.status !== 'done')
     .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0), [expenses]);
 
   // Hooks must be called at the top level, not inside useMemo
@@ -312,14 +315,19 @@ export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onE
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div>
           <CardTitle className="text-lg">Expenses</CardTitle>
-          <p className="text-sm text-muted-foreground mt-1">
-            Total: <span className="font-mono font-semibold" data-testid="text-expense-total">
-              {formatCurrency(total, currencyCode)}
+          <div className="text-sm text-muted-foreground mt-1 flex flex-col sm:flex-row sm:gap-4">
+            <span>
+              Total Paid Expense: <span className="font-mono font-semibold" data-testid="text-expense-total-paid">
+                {formatCurrency(totalPaid, currencyCode)}
+              </span>
             </span>
-            {' '} | Non-Card: <span className="font-mono font-semibold" data-testid="text-expense-non-card-total">
-              {formatCurrency(nonCardTotal, currencyCode)}
+            <span className="hidden sm:inline">|</span>
+            <span>
+              Total Pending Expense: <span className="font-mono font-semibold" data-testid="text-expense-total-pending">
+                {formatCurrency(totalPending, currencyCode)}
+              </span>
             </span>
-          </p>
+          </div>
         </div>
         <Button
           size="icon"

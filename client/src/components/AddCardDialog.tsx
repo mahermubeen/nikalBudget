@@ -141,7 +141,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[95vw] sm:w-full sm:max-w-md max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Credit Card' : 'Add Credit Card'}</DialogTitle>
@@ -195,7 +195,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
                 type="date"
                 value={statementDate}
                 onChange={(e) => setStatementDate(e.target.value)}
-                className="h-12"
+                className="h-12 max-w-full"
                 data-testid="input-card-statement-date"
                 required
               />
@@ -208,7 +208,7 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="h-12"
+                className="h-12 max-w-full"
                 data-testid="input-card-due-date"
                 required
               />
