@@ -5,7 +5,7 @@ import { createServer } from "http";
 import { storage } from "../server/storage";
 import { setupAuth, isAuthenticated, getUserId, updateUserEmailInAuth } from "../server/supabaseAuth";
 import { db } from "../server/db";
-import { budgets } from "@shared/schema";
+import { budgets, incomes } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
 // Extend Express Request
@@ -713,6 +713,47 @@ async function registerRoutes(app: express.Express) {
         return res.status(400).json({ message: "Invalid status" });
       }
 
+      const userId = getUserId(req); // Need this to find cards
+
+      // Get the income first
+      // Use db directly to find income by ID since storage interface is limited.
+      const [income] = await db.select().from(incomes).where(eq(incomes.id, id));
+
+      if (income) {
+        if (income.source.startsWith('Cash-out – ')) {
+          const nickname = income.source.replace('Cash-out – ', '').trim();
+          const cards = await storage.getCreditCards(userId);
+          const card = cards.find(c => c.nickname === nickname);
+
+          if (card) {
+            const currentAvailableLimit = parseFloat(card.availableLimit || '0');
+            const amount = parseFloat(income.amount);
+            let newAvailableLimit = currentAvailableLimit;
+            let limitChanged = false;
+
+            if (status === 'done' && income.status === 'pending') {
+              // Pending -> Done: Withdrawal confirmed. Decrease limit.
+              newAvailableLimit = currentAvailableLimit - amount;
+              limitChanged = true;
+              console.log(`[INCOME STATUS] Cash-out confirmed. Decreasing limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+            } else if (status === 'pending' && income.status === 'done') {
+              // Done -> Pending: Withdrawal cancelled. Increase limit (restore).
+              newAvailableLimit = currentAvailableLimit + amount;
+              limitChanged = true;
+              console.log(`[INCOME STATUS] Cash-out cancelled. Restoring limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+            }
+
+            if (limitChanged) {
+              await storage.updateCreditCard(card.id, {
+                availableLimit: newAvailableLimit.toFixed(2)
+              });
+            }
+          } else {
+            console.log(`[INCOME STATUS] Could not find card for cash-out: ${nickname}`);
+          }
+        }
+      }
+
       await storage.updateIncomeStatus(id, status);
       res.json({ message: "Status updated successfully" });
     } catch (error) {
@@ -927,6 +968,32 @@ async function registerRoutes(app: express.Express) {
           let newStatementStatus = statement.status;
           let newPaidDate = statement.paidDate;
 
+          // LOGIC TO UPDATE CREDIT CARD AVAILABLE LIMIT
+          const card = await storage.getCardById(statement.cardId);
+          if (card) {
+            const currentAvailableLimit = parseFloat(card.availableLimit || '0');
+            let newAvailableLimit = currentAvailableLimit;
+            let limitChanged = false;
+
+            if (status === 'done' && expense.status === 'pending') {
+              // Paying the bill: Add amount back to available limit
+              newAvailableLimit = currentAvailableLimit + expenseAmount;
+              limitChanged = true;
+              console.log(`[EXPENSE STATUS] Paying bill. Increasing limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+            } else if (status === 'pending' && expense.status === 'done') {
+              // Un-paying the bill: Subtract amount from available limit
+              newAvailableLimit = currentAvailableLimit - expenseAmount;
+              limitChanged = true;
+              console.log(`[EXPENSE STATUS] Un-paying bill. Decreasing limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+            }
+
+            if (limitChanged) {
+              await storage.updateCreditCard(card.id, {
+                availableLimit: newAvailableLimit.toFixed(2)
+              });
+            }
+          }
+
           if (status === 'done' && expense.status === 'pending') {
             // Marking as done (paid) - subtract from totalDue
             newTotalDue = Math.max(0, currentTotalDue - expenseAmount).toFixed(2);
@@ -1083,8 +1150,29 @@ async function registerRoutes(app: express.Express) {
 
       // Delete all cash-out incomes
       const existingIncomes = await storage.getIncomes(budget.id);
+      const allCards = await storage.getCreditCards(userId);
+
       for (const income of existingIncomes) {
         if (income.source.startsWith('Cash-out –')) {
+          // Restore available limit logic
+          // Try to find if this cash-out was associated with a card
+          const nickname = income.source.replace('Cash-out – ', '').trim();
+          const card = allCards.find(c => c.nickname === nickname);
+
+          if (card) {
+            const amountToRestore = parseFloat(income.amount);
+            const currentAvailableLimit = parseFloat(card.availableLimit || '0');
+            const newAvailableLimit = currentAvailableLimit + amountToRestore;
+
+            console.log(`[CASH-OUT RESET] Restoring limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+
+            await storage.updateCreditCard(card.id, {
+              availableLimit: newAvailableLimit.toFixed(2)
+            });
+          } else {
+            console.log(`[CASH-OUT RESET] Could not find card with nickname '${nickname}' to restore limit.`);
+          }
+
           await storage.deleteIncome(income.id);
         }
       }
@@ -1138,6 +1226,16 @@ async function registerRoutes(app: express.Express) {
         }
 
         console.log(`[CASH-OUT] Processing withdrawal from ${card.nickname}: ${withdrawal.amount}`);
+
+        // Update Credit Card Available Limit
+        const currentAvailableLimit = parseFloat(card.availableLimit || '0');
+        const withdrawalAmount = parseFloat(withdrawal.amount);
+        const newAvailableLimit = currentAvailableLimit - withdrawalAmount;
+
+        console.log(`[CASH-OUT] Decreasing limit for ${card.nickname}: ${currentAvailableLimit} -> ${newAvailableLimit}`);
+        await storage.updateCreditCard(card.id, {
+          availableLimit: newAvailableLimit.toFixed(2)
+        });
 
         // Check if cash-out income already exists for this card
         const existingCashOut = existingIncomes.find(inc => inc.source === `Cash-out – ${card.nickname}`);

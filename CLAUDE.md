@@ -4,6 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Development Commands
 
+> [!IMPORTANT]
+> **CRITICAL RULE**: The files `server/routes.ts` and `api/handler.ts` must be kept in sync. `server/routes.ts` is used for local development, while `api/handler.ts` is used for the production build. Any logic changes made to one implementation MUST be replicated in the other.
+
 ### Database
 ```bash
 # Push schema changes to database (after modifying shared/schema.ts)
