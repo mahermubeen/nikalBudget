@@ -3,6 +3,7 @@ import {
   creditCards,
   cardStatements,
   loans,
+  receivables,
   budgets,
   incomes,
   expenses,
@@ -14,6 +15,8 @@ import {
   type InsertCardStatement,
   type Loan,
   type InsertLoan,
+  type Receivable,
+  type InsertReceivable,
   type Budget,
   type Income,
   type InsertIncome,
@@ -267,6 +270,74 @@ export class DatabaseStorage {
       .delete(loans)
       .where(and(eq(loans.id, id), eq(loans.userId, userId)))
       .returning({ id: loans.id });
+    return changed(rows);
+  }
+
+  /** paid_amount += delta (a payment made through a loan expense, or its reversal). */
+  async adjustLoanPaid(userId: string, id: string, delta: Money): Promise<boolean> {
+    const rows = await this.db
+      .update(loans)
+      .set({ paidAmount: sql`${loans.paidAmount} + ${delta}::numeric` })
+      .where(and(eq(loans.id, id), eq(loans.userId, userId)))
+      .returning({ id: loans.id });
+    return changed(rows);
+  }
+
+  // ---------------------------------------------------------------- receivables ("To Receive")
+  async getReceivables(userId: string): Promise<Receivable[]> {
+    return this.db
+      .select()
+      .from(receivables)
+      .where(eq(receivables.userId, userId))
+      .orderBy(asc(receivables.displayOrder), asc(receivables.createdAt));
+  }
+
+  async getReceivableById(userId: string, id: string): Promise<Receivable | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(receivables)
+      .where(and(eq(receivables.id, id), eq(receivables.userId, userId)));
+    return row;
+  }
+
+  async createReceivable(userId: string, data: Omit<InsertReceivable, "userId">): Promise<Receivable> {
+    const [row] = await this.db
+      .insert(receivables)
+      .values({ ...data, userId, displayOrder: nextOrder("receivables", "user_id", userId) })
+      .returning();
+    return row;
+  }
+
+  async updateReceivable(userId: string, id: string, data: Partial<Omit<InsertReceivable, "userId">>): Promise<boolean> {
+    const rows = await this.db
+      .update(receivables)
+      .set(data)
+      .where(and(eq(receivables.id, id), eq(receivables.userId, userId)))
+      .returning({ id: receivables.id });
+    return changed(rows);
+  }
+
+  /** received_amount += delta, only while it stays within the total. Returns the updated row, or undefined. */
+  async addToReceived(userId: string, id: string, delta: Money): Promise<Receivable | undefined> {
+    const [row] = await this.db
+      .update(receivables)
+      .set({ receivedAmount: sql`${receivables.receivedAmount} + ${delta}::numeric` })
+      .where(
+        and(
+          eq(receivables.id, id),
+          eq(receivables.userId, userId),
+          sql`${receivables.receivedAmount} + ${delta}::numeric <= ${receivables.totalAmount}`,
+        ),
+      )
+      .returning();
+    return row;
+  }
+
+  async deleteReceivable(userId: string, id: string): Promise<boolean> {
+    const rows = await this.db
+      .delete(receivables)
+      .where(and(eq(receivables.id, id), eq(receivables.userId, userId)))
+      .returning({ id: receivables.id });
     return changed(rows);
   }
 
@@ -550,6 +621,9 @@ export class DatabaseStorage {
   }
   updateLoansOrder(userId: string, items: OrderItem[]) {
     return this.reorder("loans", items, sql`user_id = ${userId}`);
+  }
+  updateReceivablesOrder(userId: string, items: OrderItem[]) {
+    return this.reorder("receivables", items, sql`user_id = ${userId}`);
   }
   updateIncomesOrder(userId: string, items: OrderItem[]) {
     return this.reorder("incomes", items, sql`budget_id IN (SELECT id FROM budgets WHERE user_id = ${userId})`);

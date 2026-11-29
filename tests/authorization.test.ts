@@ -36,7 +36,8 @@ async function victimSnapshot() {
   const [income] = await db.select().from(schema.incomes).where(eq(schema.incomes.id, v.income));
   const [expense] = await db.select().from(schema.expenses).where(eq(schema.expenses.id, v.expense));
   const [statement] = await db.select().from(schema.cardStatements).where(eq(schema.cardStatements.id, v.statement));
-  return { card, loan, income, expense, statement };
+  const [receivable] = await db.select().from(schema.receivables).where(eq(schema.receivables.id, v.receivable));
+  return { card, loan, income, expense, statement, receivable };
 }
 
 beforeAll(async () => {
@@ -71,6 +72,8 @@ beforeAll(async () => {
     status: "pending",
     kind: "REGULAR",
   });
+  const receivable = await storage.createReceivable(VICTIM, { name: "Owes victim", totalAmount: "700.00", receivedAmount: "0.00" });
+  v.receivable = receivable.id;
   Object.assign(v, { card: card.id, loan: loan.id, budget: budget.id, income: income.id, statement: statement.id, expense: expense.id });
 
   attacker = request.agent(app);
@@ -98,6 +101,9 @@ describe("another user's data cannot be changed or read", () => {
   const attempts: [string, () => request.Test, number][] = [
     ["PATCH card", () => attacker.patch(`/api/cards/${v.card}`).send(card), 404],
     ["DELETE card", () => attacker.delete(`/api/cards/${v.card}`), 404],
+    ["PATCH receivable", () => attacker.patch(`/api/receivables/${v.receivable}`).send({ name: "x", totalAmount: "1" }), 404],
+    ["DELETE receivable", () => attacker.delete(`/api/receivables/${v.receivable}`), 404],
+    ["record payment on receivable", () => attacker.post(`/api/receivables/${v.receivable}/payments`).send({ amount: "1", year: 2026, month: 1 }), 404],
     ["GET card statements", () => attacker.get(`/api/cards/${v.card}/statements`), 404],
     ["PATCH loan", () => attacker.patch(`/api/loans/${v.loan}`).send({ name: "x", installmentAmount: "1", nextDueDate: "2026-01-01" }), 404],
     ["DELETE loan", () => attacker.delete(`/api/loans/${v.loan}`), 404],
@@ -117,8 +123,8 @@ describe("another user's data cannot be changed or read", () => {
   });
 
   it("reorder ignores ids that are not the caller's", async () => {
-    for (const path of ["cards", "loans", "incomes", "expenses"]) {
-      const id = { cards: v.card, loans: v.loan, incomes: v.income, expenses: v.expense }[path];
+    for (const path of ["cards", "loans", "incomes", "expenses", "receivables"]) {
+      const id = { cards: v.card, loans: v.loan, incomes: v.income, expenses: v.expense, receivables: v.receivable }[path];
       const res = await attacker.post(`/api/${path}/reorder`).send({ items: [{ id, displayOrder: 99 }] });
       expect(res.status).toBe(200);
     }
@@ -127,6 +133,7 @@ describe("another user's data cannot be changed or read", () => {
     expect(snap.loan.displayOrder).toBe(0);
     expect(snap.income.displayOrder).toBe(0);
     expect(snap.expense.displayOrder).toBe(0);
+    expect(snap.receivable.displayOrder).toBe(0);
   });
 
   it("cash-out cannot draw on another user's card", async () => {
@@ -143,6 +150,13 @@ describe("another user's data cannot be changed or read", () => {
     expect(snap.income).toMatchObject({ source: "Salary", amount: "9000.00", status: "pending" });
     expect(snap.expense).toMatchObject({ label: "Rent", amount: "1500.00", status: "pending" });
     expect(snap.statement).toMatchObject({ totalDue: "100.00" });
+    expect(snap.receivable).toMatchObject({ name: "Owes victim", totalAmount: "700.00", receivedAmount: "0.00" });
+  });
+
+  it("the victim's To Receive list is not visible to the attacker", async () => {
+    const res = await attacker.get("/api/receivables");
+    expect(res.status).toBe(200);
+    expect(res.body.receivables.map((r: any) => r.id)).not.toContain(v.receivable);
   });
 
   it("the victim's budget is not visible to the attacker", async () => {

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   index,
   uniqueIndex,
+  check,
   jsonb,
   pgTable,
   timestamp,
@@ -42,6 +43,7 @@ export const users = pgTable("users", {
 export const usersRelations = relations(users, ({ many }) => ({
   creditCards: many(creditCards),
   loans: many(loans),
+  receivables: many(receivables),
   budgets: many(budgets),
 }));
 
@@ -126,13 +128,17 @@ export const loans = pgTable("loans", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
   name: varchar("name", { length: 100 }).notNull(),
-  installmentAmount: decimal("installment_amount", { precision: 12, scale: 2 }).notNull(),
-  nextDueDate: date("next_due_date").notNull(),
+  loanType: varchar("loan_type", { length: 20 }).notNull().default('BANK'), // 'BANK' | 'PERSON'
+  totalAmount: decimal("total_amount", { precision: 12, scale: 2 }), // null for older installment-only loans
+  paidAmount: decimal("paid_amount", { precision: 12, scale: 2 }).notNull().default('0'),
+  installmentAmount: decimal("installment_amount", { precision: 12, scale: 2 }), // null = paid in one go
+  nextDueDate: date("next_due_date"),
   recurring: boolean("recurring").notNull().default(true),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_loans_user_display").on(table.userId, table.displayOrder),
+  check("loans_total_or_installment", sql`${table.totalAmount} IS NOT NULL OR ${table.installmentAmount} IS NOT NULL`),
 ]);
 
 export const loansRelations = relations(loans, ({ one, many }) => ({
@@ -151,6 +157,27 @@ export const insertLoanSchema = createInsertSchema(loans).omit({
 
 export type InsertLoan = z.infer<typeof insertLoanSchema>;
 export type Loan = typeof loans.$inferSelect;
+
+// Money the user gave to someone and expects back ("To Receive")
+export const receivables = pgTable("receivables", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: varchar("name", { length: 100 }).notNull(),
+  totalAmount: decimal("total_amount", { precision: 12, scale: 2 }).notNull(),
+  receivedAmount: decimal("received_amount", { precision: 12, scale: 2 }).notNull().default('0'),
+  promisedDate: date("promised_date"), // when they said they'd pay back
+  displayOrder: integer("display_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("idx_receivables_user_display").on(table.userId, table.displayOrder),
+]);
+
+export const receivablesRelations = relations(receivables, ({ one }) => ({
+  user: one(users, { fields: [receivables.userId], references: [users.id] }),
+}));
+
+export type Receivable = typeof receivables.$inferSelect;
+export type InsertReceivable = typeof receivables.$inferInsert;
 
 // Monthly Budgets table
 export const budgets = pgTable("budgets", {

@@ -3,7 +3,7 @@
 // Routes validate input and call one method here. Every method that writes more
 // than one row runs inside a single transaction, so card limits, statement
 // totals and item statuses always change together or not at all.
-import type { CardStatement, CreditCard, Expense, Income, InsertCreditCard } from "@shared/schema";
+import type { CardStatement, CreditCard, Expense, Income, InsertCreditCard, Receivable } from "@shared/schema";
 import { DatabaseStorage, storage as defaultStorage, today, type Money } from "../storage";
 import { computeTotals, sumAmounts } from "../budgetMath";
 import { nextMonthOf, prevMonthOf, statementDatesFor, type YearMonth } from "../dates";
@@ -227,7 +227,35 @@ export class BudgetService {
         }
       }
 
+      // Paying a loan expense counts towards the loan; un-paying takes it back.
+      if (expense.kind === "LOAN" && expense.linkedLoanId && (paying || unpaying)) {
+        await s.adjustLoanPaid(userId, expense.linkedLoanId, paying ? expense.amount : negate(expense.amount));
+      }
+
       await s.updateExpenseStatus(userId, id, status);
+    });
+  }
+
+  /**
+   * Edits an expense's label, amount or recurring flag, keeping linked totals right:
+   * a pending card bill's statement total and a paid loan payment's loan total
+   * move by the change in amount.
+   */
+  updateExpense(userId: string, id: string, body: { label: string; amount: Money; recurring: boolean }): Promise<void> {
+    return this.storage.transaction(async (s) => {
+      const expense = await s.getExpenseById(userId, id);
+      if (!expense) throw notFound("Expense");
+
+      const diff = fromCents(toCents(parseFloat(body.amount)) - toCents(parseFloat(expense.amount)));
+      if (diff !== "0.00") {
+        if (expense.kind === "CARD_BILL" && expense.linkedCardStatementId && expense.status === "pending") {
+          await s.adjustStatementTotalDue(userId, expense.linkedCardStatementId, diff);
+        }
+        if (expense.kind === "LOAN" && expense.linkedLoanId && expense.status === "done") {
+          await s.adjustLoanPaid(userId, expense.linkedLoanId, diff);
+        }
+      }
+      await s.updateExpense(userId, id, body);
     });
   }
 
@@ -279,7 +307,47 @@ export class BudgetService {
         }
       }
 
+      // Deleting a paid loan payment takes it off the loan.
+      if (expense.kind === "LOAN" && expense.linkedLoanId && expense.status === "done") {
+        await s.adjustLoanPaid(userId, expense.linkedLoanId, negate(expense.amount));
+      }
+
       await s.deleteExpense(userId, id);
+    });
+  }
+
+  // ---------------------------------------------------------------- to receive
+  /**
+   * Records money paid back. Refuses more than is still owed. With `addAsIncome`,
+   * also adds it as received income to the given month, so the balance goes up.
+   */
+  receivePayment(
+    userId: string,
+    id: string,
+    { amount, addAsIncome, year, month }: { amount: Money; addAsIncome: boolean; year: number; month: number },
+  ): Promise<Receivable> {
+    return this.storage.transaction(async (s) => {
+      const entry = await s.getReceivableById(userId, id);
+      if (!entry) throw notFound("Entry");
+
+      const updated = await s.addToReceived(userId, id, amount);
+      if (!updated) {
+        const left = toCents(parseFloat(entry.totalAmount)) - toCents(parseFloat(entry.receivedAmount));
+        throw new ServiceError(400, `Only ${plain(left)} is left to receive from ${entry.name}`, { remaining: fromCents(left) });
+      }
+
+      if (addAsIncome) {
+        const budget = await s.getOrCreateBudget(userId, year, month);
+        await s.createIncome({
+          budgetId: budget.id,
+          source: `Received – ${entry.name}`,
+          amount,
+          recurring: false,
+          status: "done",
+          paidDate: today(),
+        });
+      }
+      return updated;
     });
   }
 

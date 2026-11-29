@@ -17,6 +17,8 @@ import {
   statusBody,
   reorderBody,
   cashOutBody,
+  receivableBody,
+  receivePaymentBody,
 } from "./validation";
 import { budgetService } from "./services/budgetService";
 import type { YearMonth } from "./dates";
@@ -204,6 +206,68 @@ export async function registerRoutes(app: Express): Promise<void> {
     }),
   );
 
+  // ------------------------------------------------------------------ to receive (money others owe the user)
+  app.get(
+    "/api/receivables",
+    isAuthenticated,
+    asyncRoute(async (req, res) => {
+      res.json({ receivables: await storage.getReceivables(getUserId(req)) });
+    }),
+  );
+
+  app.post(
+    "/api/receivables",
+    isAuthenticated,
+    validate("body", receivableBody),
+    asyncRoute(async (req, res) => {
+      res.json({ receivable: await storage.createReceivable(getUserId(req), req.body) });
+    }),
+  );
+
+  app.patch(
+    "/api/receivables/:id",
+    isAuthenticated,
+    validate("params", idParam),
+    validate("body", receivableBody),
+    asyncRoute(async (req, res) => {
+      const ok = await storage.updateReceivable(getUserId(req), req.params.id, req.body);
+      if (!ok) return notFound(res, "Entry");
+      res.json({ message: "Updated successfully" });
+    }),
+  );
+
+  app.delete(
+    "/api/receivables/:id",
+    isAuthenticated,
+    validate("params", idParam),
+    asyncRoute(async (req, res) => {
+      const ok = await storage.deleteReceivable(getUserId(req), req.params.id);
+      if (!ok) return notFound(res, "Entry");
+      res.json({ message: "Deleted successfully" });
+    }),
+  );
+
+  app.post(
+    "/api/receivables/reorder",
+    isAuthenticated,
+    validate("body", reorderBody),
+    asyncRoute(async (req, res) => {
+      await storage.updateReceivablesOrder(getUserId(req), req.body.items);
+      res.json({ message: "Reordered successfully" });
+    }),
+  );
+
+  app.post(
+    "/api/receivables/:id/payments",
+    isAuthenticated,
+    validate("params", idParam),
+    validate("body", receivePaymentBody),
+    asyncRoute(async (req, res) => {
+      const receivable = await budgetService.receivePayment(getUserId(req), req.params.id, req.body);
+      res.json({ receivable });
+    }),
+  );
+
   // ------------------------------------------------------------------ budget for a month
   // Read-only: a month with no budget yet returns `exists: false`.
   app.get(
@@ -308,8 +372,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", idParam),
     validate("body", expenseBody),
     asyncRoute(async (req, res) => {
-      const ok = await storage.updateExpense(getUserId(req), req.params.id, req.body);
-      if (!ok) return notFound(res, "Expense");
+      await budgetService.updateExpense(getUserId(req), req.params.id, req.body);
       res.json({ message: "Expense updated successfully" });
     }),
   );

@@ -11,7 +11,10 @@ import { LoansList } from "@/components/LoansList";
 import { AddIncomeDialog } from "@/components/AddIncomeDialog";
 import { AddExpenseDialog } from "@/components/AddExpenseDialog";
 import { AddCardDialog } from "@/components/AddCardDialog";
-import { AddLoanDialog } from "@/components/AddLoanDialog";
+import { AddLoanDialog, type LoanFormData } from "@/components/AddLoanDialog";
+import { ReceivablesList } from "@/components/ReceivablesList";
+import { AddReceivableDialog, type ReceivableFormData } from "@/components/AddReceivableDialog";
+import { ReceivePaymentDialog } from "@/components/ReceivePaymentDialog";
 import { CashOutPlanner } from "@/components/CashOutPlanner";
 import { CashOutHistory } from "@/components/CashOutHistory";
 import { Button } from "@/components/ui/button";
@@ -21,7 +24,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatCurrency } from "@/lib/currency";
 import { Loader2, TrendingDown, Wallet, CreditCard, Calculator, ArrowRight } from "lucide-react";
 import { useApiMutation, toggleStatusIn, removeFrom, reorderIn } from "@/hooks/useApiMutation";
-import type { Budget, Income, Expense, CreditCard as Card, Loan } from "@shared/schema";
+import type { Budget, Income, Expense, CreditCard as Card, Loan, Receivable } from "@shared/schema";
 
 // Extended Expense type with dueDate field added by backend
 interface ExpenseWithDueDate extends Expense {
@@ -77,6 +80,9 @@ export default function Home() {
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [editingCard, setEditingCard] = useState<Card | null>(null);
   const [editingLoan, setEditingLoan] = useState<Loan | null>(null);
+  const [showAddReceivable, setShowAddReceivable] = useState(false);
+  const [editingReceivable, setEditingReceivable] = useState<Receivable | null>(null);
+  const [receivingFrom, setReceivingFrom] = useState<Receivable | null>(null);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -121,6 +127,11 @@ export default function Home() {
     enabled: !!user,
   });
 
+  const { data: receivablesData } = useQuery<{ receivables: Receivable[] }>({
+    queryKey: ['/api/receivables'],
+    enabled: !!user,
+  });
+
   // Check if next month budget exists
   const nextMonth = month === 12 ? 1 : month + 1;
   const nextYear = month === 12 ? year + 1 : year;
@@ -152,6 +163,7 @@ export default function Home() {
   };
   const cards = cardsData?.cards || [];
   const loans = loansData?.loans || [];
+  const receivables = receivablesData?.receivables || [];
 
   // Calculate KPIs
   const incomeTotal = totals.incomeTotal;
@@ -210,6 +222,7 @@ export default function Home() {
   const budgetKey = ['/api/budgets', year, month] as const;
   const cardsKey = ['/api/cards', year, month] as const;
   const loansKey = ['/api/loans'] as const;
+  const receivablesKey = ['/api/receivables'] as const;
   const order = (items: { id: string }[]) => ({ items: items.map((item, index) => ({ id: item.id, displayOrder: index })) });
 
   const addIncome = useApiMutation<{ source: string; amount: string; recurring: boolean }>({
@@ -237,7 +250,7 @@ export default function Home() {
     errorMessage: "Failed to add card",
   });
 
-  const addLoan = useApiMutation<any>({
+  const addLoan = useApiMutation<LoanFormData>({
     request: (data) => apiRequest('POST', '/api/loans', data),
     invalidate: [loansKey, budgetKey],
     onSuccess: () => setShowAddLoan(false),
@@ -281,14 +294,14 @@ export default function Home() {
   const toggleExpenseStatus = useApiMutation<{ id: string; status: string }>({
     request: ({ id, status }) => apiRequest('PATCH', `/api/expenses/${id}/status`, { status: status === 'done' ? 'pending' : 'done' }),
     optimistic: { key: budgetKey, update: toggleStatusIn('expenses') },
-    invalidate: [budgetKey, cardsKey],
+    invalidate: [budgetKey, cardsKey, loansKey], // card limits and loan paid totals move too
     errorTitle: "Cannot mark as paid", // e.g. not enough received balance for a card bill
     errorMessage: "Failed to update status",
   });
 
   const updateExpense = useApiMutation<{ id: string; data: { label: string; amount: string; recurring: boolean } }>({
     request: ({ id, data }) => apiRequest('PATCH', `/api/expenses/${id}`, data),
-    invalidate: [budgetKey],
+    invalidate: [budgetKey, cardsKey, loansKey],
     onSuccess: () => {
       setShowAddExpense(false);
       setEditingExpense(null);
@@ -300,7 +313,7 @@ export default function Home() {
   const deleteExpense = useApiMutation<string>({
     request: (id) => apiRequest('DELETE', `/api/expenses/${id}`),
     optimistic: { key: budgetKey, update: removeFrom('expenses') },
-    invalidate: [budgetKey, cardsKey],
+    invalidate: [budgetKey, cardsKey, loansKey],
     successToast: "Expense deleted successfully",
     errorMessage: "Failed to delete expense",
   });
@@ -339,7 +352,7 @@ export default function Home() {
     errorMessage: "Failed to reorder cards",
   });
 
-  const updateLoan = useApiMutation<{ id: string; data: any }>({
+  const updateLoan = useApiMutation<{ id: string; data: LoanFormData }>({
     request: ({ id, data }) => apiRequest('PATCH', `/api/loans/${id}`, data),
     invalidate: [loansKey, budgetKey],
     onSuccess: () => {
@@ -363,6 +376,43 @@ export default function Home() {
     optimistic: { key: loansKey, update: reorderIn('loans') },
     invalidate: [loansKey],
     errorMessage: "Failed to reorder loans",
+  });
+
+  const saveReceivable = useApiMutation<{ id?: string; data: ReceivableFormData }>({
+    request: ({ id, data }) => (id ? apiRequest('PATCH', `/api/receivables/${id}`, data) : apiRequest('POST', '/api/receivables', data)),
+    invalidate: [receivablesKey],
+    onSuccess: () => {
+      setShowAddReceivable(false);
+      setEditingReceivable(null);
+    },
+    successToast: "Saved",
+    errorTitle: "Couldn't save",
+    errorMessage: "Failed to save",
+  });
+
+  const deleteReceivable = useApiMutation<string>({
+    request: (id) => apiRequest('DELETE', `/api/receivables/${id}`),
+    optimistic: { key: receivablesKey, update: removeFrom('receivables') },
+    invalidate: [receivablesKey],
+    successToast: "Deleted",
+    errorMessage: "Failed to delete",
+  });
+
+  const reorderReceivables = useApiMutation<Receivable[]>({
+    request: (items) => apiRequest('POST', '/api/receivables/reorder', order(items)),
+    optimistic: { key: receivablesKey, update: reorderIn('receivables') },
+    invalidate: [receivablesKey],
+    errorMessage: "Failed to reorder",
+  });
+
+  const receivePayment = useApiMutation<{ id: string; amount: string; addAsIncome: boolean }>({
+    request: ({ id, amount, addAsIncome }) =>
+      apiRequest('POST', `/api/receivables/${id}/payments`, { amount, addAsIncome, year, month }),
+    invalidate: [receivablesKey, budgetKey],
+    onSuccess: () => setReceivingFrom(null),
+    successToast: "Payment recorded",
+    errorTitle: "Couldn't record payment",
+    errorMessage: "Failed to record payment",
   });
 
   const applyCashOutPlan = useApiMutation<{ withdrawals: { cardId: string; amount: number }[]; balance: number }>({
@@ -610,21 +660,38 @@ export default function Home() {
                 onReorder={(items) => reorderCards.mutate(items)}
               />
 
-              <LoansList
-                loans={loans}
-                currencyCode={currencyCode}
-                onAdd={() => setShowAddLoan(true)}
-                onEdit={(loan) => {
-                  setEditingLoan(loan as Loan);
-                  setShowAddLoan(true);
-                }}
-                onDelete={(id) => {
-                  if (confirm('Are you sure you want to delete this loan?')) {
-                    deleteLoan.mutate(id);
-                  }
-                }}
-                onReorder={(items) => reorderLoans.mutate(items)}
-              />
+              <div className="space-y-6">
+                <LoansList
+                  loans={loans}
+                  currencyCode={currencyCode}
+                  onAdd={() => setShowAddLoan(true)}
+                  onEdit={(loan) => {
+                    setEditingLoan(loan);
+                    setShowAddLoan(true);
+                  }}
+                  onDelete={(id) => {
+                    if (confirm('Are you sure you want to delete this loan?')) {
+                      deleteLoan.mutate(id);
+                    }
+                  }}
+                  onReorder={(items) => reorderLoans.mutate(items)}
+                />
+
+                <ReceivablesList
+                  receivables={receivables}
+                  currencyCode={currencyCode}
+                  onAdd={() => setShowAddReceivable(true)}
+                  onEdit={(item) => {
+                    setEditingReceivable(item);
+                    setShowAddReceivable(true);
+                  }}
+                  onDelete={(id) => {
+                    if (confirm('Delete this entry?')) deleteReceivable.mutate(id);
+                  }}
+                  onReorder={(items) => reorderReceivables.mutate(items)}
+                  onReceive={setReceivingFrom}
+                />
+              </div>
             </div>
 
             {/* Create Next Month - only show once we know next month doesn't exist */}
@@ -679,6 +746,7 @@ export default function Home() {
         loans={loans}
         currentYear={year}
         currentMonth={month}
+        currencyCode={currencyCode}
       />
 
       <AddCardDialog
@@ -691,6 +759,27 @@ export default function Home() {
         onUpdate={(id, data) => updateCreditCard.mutate({ id, data })}
         initialData={editingCard}
         isPending={addCard.isPending || updateCreditCard.isPending}
+      />
+
+      <AddReceivableDialog
+        open={showAddReceivable}
+        onOpenChange={(open) => {
+          setShowAddReceivable(open);
+          if (!open) setEditingReceivable(null);
+        }}
+        onSave={(data, id) => saveReceivable.mutate({ id, data })}
+        initialData={editingReceivable}
+        isPending={saveReceivable.isPending}
+      />
+
+      <ReceivePaymentDialog
+        item={receivingFrom}
+        onOpenChange={(open) => !open && setReceivingFrom(null)}
+        onReceive={(id, data) => receivePayment.mutate({ id, ...data })}
+        currencyCode={currencyCode}
+        year={year}
+        month={month}
+        isPending={receivePayment.isPending}
       />
 
       <AddLoanDialog
