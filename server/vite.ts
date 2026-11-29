@@ -5,6 +5,7 @@ import { createServer as createViteServer, createLogger } from "vite";
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { randomUUID } from "crypto";
+import { pageLimiter } from "./pageLimiter";
 
 const viteLogger = createLogger();
 
@@ -41,7 +42,7 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
-  app.use("*", async (req, res, next) => {
+  app.use("*", pageLimiter, async (req, res, next) => {
     const url = req.originalUrl;
 
     try {

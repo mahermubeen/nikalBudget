@@ -155,7 +155,7 @@ export async function setupAuth(app: Express) {
   if (mode === "dev" || !supabaseClient) {
     console.warn("Auth: DEVELOPMENT mode, auto-login as a local demo user at /api/login");
 
-    app.get("/api/login", async (req, res, next) => {
+    app.get("/api/login", authLimiter, async (req, res, next) => {
       try {
         const devUser = { id: "demo-user-123", email: "demo@example.com", firstName: "Demo", lastName: "User" };
         await storage.upsertUser({ ...devUser, profileImageUrl: null });

@@ -225,3 +225,47 @@ describe("input validation", () => {
     expect(res.body.message).toBe("Invalid request");
   });
 });
+
+describe("CSRF defence (Origin / Fetch Metadata)", () => {
+  const body = { nickname: "Csrf Card", statementDay: 1, dueDay: 2, dayDifference: 1 };
+
+  it("blocks a state-changing request from another site's Origin", async () => {
+    const res = await attacker.post("/api/cards").set("Host", "app.example").set("Origin", "https://evil.example").send(body);
+    expect(res.status).toBe(403);
+  });
+
+  it("blocks a request the browser marks as cross-site", async () => {
+    const res = await attacker.post("/api/cards").set("Sec-Fetch-Site", "cross-site").send(body);
+    expect(res.status).toBe(403);
+  });
+
+  it("blocks a malformed or null Origin", async () => {
+    const res = await attacker.post("/api/cards").set("Origin", "null").send(body);
+    expect(res.status).toBe(403);
+  });
+
+  it("trusts Sec-Fetch-Site same-origin even if a proxy rewrote Host", async () => {
+    const res = await attacker
+      .post("/api/cards")
+      .set("Host", "internal-deployment.example")
+      .set("Origin", "https://app.example")
+      .set("Sec-Fetch-Site", "same-origin")
+      .send(body);
+    expect(res.status).toBe(200);
+  });
+
+  it("allows same-origin browser requests", async () => {
+    const res = await attacker
+      .post("/api/cards")
+      .set("Host", "app.example")
+      .set("Origin", "https://app.example")
+      .set("Sec-Fetch-Site", "same-origin")
+      .send(body);
+    expect(res.status).toBe(200);
+  });
+
+  it("does not affect safe methods from other sites", async () => {
+    const res = await attacker.get("/api/cards").set("Origin", "https://evil.example");
+    expect(res.status).toBe(200);
+  });
+});

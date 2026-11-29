@@ -99,3 +99,11 @@ describe("date helpers", () => {
     expect(predictNextMonthDates("2026-01-31", 10)).toEqual({ statementDate: "2026-02-28", dueDate: "2026-03-10" });
   });
 });
+
+describe("log sanitising", () => {
+  it("replaces control characters so a path cannot forge log lines", async () => {
+    const { sanitizeForLog } = await import("../server/httpSecurity");
+    expect(sanitizeForLog("/api/x\nGET /api/admin 200")).toBe("/api/x?GET /api/admin 200");
+    expect(sanitizeForLog("/api/" + "a".repeat(500))).toHaveLength(200);
+  });
+});

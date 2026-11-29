@@ -4,6 +4,7 @@ import "dotenv/config";
 import express, { type Request, type Response, type NextFunction } from "express";
 import compression from "compression";
 import { registerRoutes } from "./routes";
+import { SAFE_METHODS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
 
 let appPromise: Promise<express.Express> | null = null;
 
@@ -21,13 +22,25 @@ async function buildApp(): Promise<express.Express> {
     next();
   });
 
+  // CSRF defence in depth. The session cookie is SameSite=lax, which already
+  // stops browsers sending it on cross-site POST/PATCH/DELETE. On top of that,
+  // refuse state-changing API requests that a browser marks as coming from
+  // another site. Non-browser clients send neither header and are unaffected.
+  app.use("/api", (req, res, next) => {
+    if (SAFE_METHODS.has(req.method)) return next();
+    if (isCrossSiteRequest(req)) {
+      return res.status(403).json({ message: "Cross-site request blocked" });
+    }
+    next();
+  });
+
   // Access log: method, path, status, duration. Never log bodies (they hold
   // budgets, emails and tokens).
   app.use((req, res, next) => {
     const start = Date.now();
     res.on("finish", () => {
       if (req.path.startsWith("/api")) {
-        console.log(`${req.method} ${req.path} ${res.statusCode} in ${Date.now() - start}ms`);
+        console.log(`${req.method} ${sanitizeForLog(req.path)} ${res.statusCode} in ${Date.now() - start}ms`);
       }
     });
     next();
