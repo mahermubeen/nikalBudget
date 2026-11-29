@@ -52,9 +52,9 @@ beforeAll(async () => {
     totalLimit: "5000.00",
   });
   const loan = await storage.createLoan(VICTIM, { name: "Car", installmentAmount: "300.00", nextDueDate: "2026-01-10" });
-  const budget = await storage.createBudget({ userId: VICTIM, year: 2026, month: 1 });
+  const budget = await storage.getOrCreateBudget(VICTIM, 2026, 1);
   const income = await storage.createIncome({ budgetId: budget.id, source: "Salary", amount: "9000.00", status: "pending" });
-  const statement = await storage.createCardStatement({
+  const [statement] = await storage.createCardStatements([{
     cardId: card.id,
     year: 2026,
     month: 1,
@@ -63,7 +63,7 @@ beforeAll(async () => {
     totalDue: "100.00",
     minimumDue: "10.00",
     availableLimit: "0",
-  });
+  }]);
   const expense = await storage.createExpense({
     budgetId: budget.id,
     label: "Rent",
@@ -146,7 +146,7 @@ describe("another user's data cannot be changed or read", () => {
   it("the victim's budget is not visible to the attacker", async () => {
     const res = await attacker.get("/api/budgets/2026/1");
     expect(res.status).toBe(200);
-    expect(res.body.budget.id).not.toBe(v.budget);
+    expect(res.body.budget?.id).not.toBe(v.budget);
     expect(res.body.incomes.map((i: any) => i.id)).not.toContain(v.income);
     expect(res.body.cardStatements.map((s: any) => s.id)).not.toContain(v.statement);
   });

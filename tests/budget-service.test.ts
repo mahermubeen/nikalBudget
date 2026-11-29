@@ -1,0 +1,221 @@
+// Money and integrity rules end to end, against a real (in-memory) Postgres with the real
+// migrations: card-bill payments, cash-outs, next month, transactions and uniqueness.
+import { describe, it, expect, beforeAll, vi, afterEach } from "vitest";
+import request from "supertest";
+
+process.env.NODE_ENV = "test";
+process.env.SUPABASE_URL = ""; // dev-auth mode: /api/login signs in a demo user
+process.env.SUPABASE_ANON_KEY = "";
+process.env.DATABASE_URL = "postgres://unused@localhost/unused";
+
+vi.mock("../server/db", async () => {
+  const { createTestDb } = await import("./helpers/testDb");
+  const { db, client } = await createTestDb();
+  return { db, pool: client };
+});
+vi.mock("connect-pg-simple", async () => {
+  return { default: (session: any) => class extends session.MemoryStore {} };
+});
+
+const { default: createApp } = await import("../server/app");
+const { storage, DatabaseStorage } = await import("../server/storage");
+const { db } = await import("../server/db");
+const schema = await import("@shared/schema");
+const { eq, and } = await import("drizzle-orm");
+
+let me: ReturnType<typeof request.agent>;
+const USER = "demo-user-123";
+
+beforeAll(async () => {
+  const app = await createApp();
+  me = request.agent(app);
+  expect((await me.get("/api/login")).status).toBe(302);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+async function newCard(nickname: string, availableLimit = "1000") {
+  const res = await me.post("/api/cards").send({ nickname, statementDay: 5, dueDay: 25, dayDifference: 20, availableLimit });
+  expect(res.status).toBe(200);
+  return res.body.card.id as string;
+}
+async function cardLimit(id: string) {
+  const res = await me.get("/api/cards");
+  return res.body.cards.find((c: any) => c.id === id).availableLimit as string;
+}
+async function statementFor(cardId: string, year: number, month: number) {
+  const res = await me.get(`/api/cards/${cardId}/statements?year=${year}&month=${month}`);
+  expect(res.status).toBe(200);
+  return res.body.statements.find((s: any) => s.year === year && s.month === month);
+}
+async function budgetRows(year: number, month: number) {
+  return db
+    .select()
+    .from(schema.budgets)
+    .where(and(eq(schema.budgets.userId, USER), eq(schema.budgets.year, year), eq(schema.budgets.month, month)));
+}
+async function addPaidIncome(year: number, month: number, amount: string) {
+  const res = await me.post(`/api/budgets/${year}/${month}/incomes`).send({ source: `Pay ${amount}`, amount });
+  await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done" });
+}
+
+describe("reading a month", () => {
+  it("GET does not create a budget", async () => {
+    const res = await me.get("/api/budgets/2030/7");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ exists: false, budget: null, incomes: [], expenses: [] });
+    expect(res.body.totals.balance).toBe(0);
+    expect(await budgetRows(2030, 7)).toHaveLength(0);
+  });
+
+  it("reports exists once something was added", async () => {
+    await me.post("/api/budgets/2030/8/incomes").send({ source: "Salary", amount: "100" });
+    const res = await me.get("/api/budgets/2030/8");
+    expect(res.body.exists).toBe(true);
+    expect(res.body.budget.year).toBe(2030);
+  });
+});
+
+describe("uniqueness under concurrent requests", () => {
+  it("parallel getOrCreateBudget calls make one row", async () => {
+    const results = await Promise.all(Array.from({ length: 5 }, () => storage.getOrCreateBudget(USER, 2031, 1)));
+    expect(new Set(results.map((b) => b.id)).size).toBe(1);
+    expect(await budgetRows(2031, 1)).toHaveLength(1);
+  });
+
+  it("parallel statement loads make one statement per month", async () => {
+    const cardId = await newCard("Parallel Card");
+    await Promise.all(Array.from({ length: 4 }, () => me.get(`/api/cards/${cardId}/statements?year=2031&month=2`)));
+    const rows = await db.select().from(schema.cardStatements).where(eq(schema.cardStatements.cardId, cardId));
+    expect(rows.map((r) => `${r.year}-${r.month}`).sort()).toEqual(["2031-1", "2031-2"]);
+  });
+
+  it("the database rejects a duplicate budget", async () => {
+    await expect(db.insert(schema.budgets).values({ userId: USER, year: 2031, month: 1 })).rejects.toThrow();
+  });
+});
+
+describe("card bill payment", () => {
+  it("pay, un-pay, pay and delete keep the card limit and statement consistent", async () => {
+    const cardId = await newCard("Bill Card", "1000");
+    const statement = await statementFor(cardId, 2032, 3);
+    await addPaidIncome(2032, 3, "500");
+
+    const bill = await me.post("/api/budgets/2032/3/expenses").send({ label: "Bill", amount: "300.10", statementId: statement.id });
+    expect(bill.status).toBe(200);
+    const billId = bill.body.expense.id;
+    expect((await statementFor(cardId, 2032, 3)).totalDue).toBe("300.10");
+
+    expect((await me.patch(`/api/expenses/${billId}/status`).send({ status: "done" })).status).toBe(200);
+    expect(await cardLimit(cardId)).toBe("1300.10");
+    expect(await statementFor(cardId, 2032, 3)).toMatchObject({ totalDue: "0.00", status: "done" });
+
+    await me.patch(`/api/expenses/${billId}/status`).send({ status: "pending" });
+    expect(await cardLimit(cardId)).toBe("1000.00");
+    expect(await statementFor(cardId, 2032, 3)).toMatchObject({ totalDue: "300.10", status: "pending", paidDate: null });
+
+    await me.patch(`/api/expenses/${billId}/status`).send({ status: "done" });
+    expect((await me.delete(`/api/expenses/${billId}`)).status).toBe(200);
+    expect(await cardLimit(cardId)).toBe("1000.00");
+    expect(await statementFor(cardId, 2032, 3)).toMatchObject({ totalDue: "0.00", status: "pending" });
+  });
+
+  it("refuses to pay without enough received balance, with the user's currency", async () => {
+    const cardId = await newCard("Broke Card");
+    const statement = await statementFor(cardId, 2032, 5);
+    const bill = await me.post("/api/budgets/2032/5/expenses").send({ label: "Bill", amount: "75.5", statementId: statement.id });
+
+    const res = await me.patch(`/api/expenses/${bill.body.expense.id}/status`).send({ status: "done" });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ shortfall: "75.50", currentBalance: "0.00", requiredAmount: "75.50" });
+    expect(res.body.message).toContain("PKR 75.50");
+    expect(await cardLimit(cardId)).toBe("1000.00");
+  });
+
+  it("rolls back every write when a later step fails", async () => {
+    const cardId = await newCard("Rollback Card", "1000");
+    const statement = await statementFor(cardId, 2032, 7);
+    await addPaidIncome(2032, 7, "500");
+    const bill = await me.post("/api/budgets/2032/7/expenses").send({ label: "Bill", amount: "200", statementId: statement.id });
+
+    // Fail the last step (marking the expense paid), after limit and statement were changed.
+    vi.spyOn(DatabaseStorage.prototype, "updateExpenseStatus").mockRejectedValueOnce(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await me.patch(`/api/expenses/${bill.body.expense.id}/status`).send({ status: "done" });
+    expect(res.status).toBe(500);
+    expect(res.body.message).toBe("Internal Server Error");
+
+    expect(await cardLimit(cardId)).toBe("1000.00");
+    expect(await statementFor(cardId, 2032, 7)).toMatchObject({ totalDue: "200.00", status: "pending" });
+  });
+});
+
+describe("cash-out", () => {
+  it("apply then reset restores card limits exactly", async () => {
+    const a = await newCard("Cash A", "1000.00");
+    const b = await newCard("Cash B", "500.25");
+
+    const apply = await me
+      .post("/api/budgets/2033/1/cash-out")
+      .send({ withdrawals: [{ cardId: a, amount: 100.1 }, { cardId: b, amount: 0.2 }, { cardId: a, amount: 0.1 }] });
+    expect(apply.status).toBe(200);
+    expect(await cardLimit(a)).toBe("899.80");
+    expect(await cardLimit(b)).toBe("500.05");
+    const month = await me.get("/api/budgets/2033/1");
+    expect(Number(month.body.budget.balanceUsed)).toBe(100.4);
+
+    expect((await me.delete("/api/budgets/2033/1/cash-out")).status).toBe(200);
+    expect(await cardLimit(a)).toBe("1000.00");
+    expect(await cardLimit(b)).toBe("500.25");
+    const after = await me.get("/api/budgets/2033/1");
+    expect(after.body.incomes).toHaveLength(0);
+    expect(Number(after.body.budget.balanceUsed)).toBe(0);
+  });
+
+  it("confirming and un-confirming a cash-out income moves the card limit", async () => {
+    const cardId = await newCard("Toggle Card", "1000");
+    const inc = await me.post("/api/budgets/2033/2/incomes").send({ source: "Cash-out – Toggle Card", amount: "250" });
+    await me.patch(`/api/incomes/${inc.body.income.id}/status`).send({ status: "done" });
+    expect(await cardLimit(cardId)).toBe("750.00");
+    await me.patch(`/api/incomes/${inc.body.income.id}/status`).send({ status: "pending" });
+    expect(await cardLimit(cardId)).toBe("1000.00");
+  });
+});
+
+describe("recurring items and next month", () => {
+  it("create-next copies recurring items once and predicts statements", async () => {
+    const cardId = await newCard("Next Card");
+    await me.post("/api/budgets/2034/1/incomes").send({ source: "Salary", amount: "5000", recurring: true });
+    await me.post("/api/budgets/2034/1/incomes").send({ source: "Bonus", amount: "100" });
+    await me.post("/api/budgets/2034/1/expenses").send({ label: "Rent", amount: "1500", recurring: true });
+
+    expect((await me.get("/api/budgets/2034/2")).body.exists).toBe(false);
+    const res = await me.post("/api/budgets/2034/1/create-next");
+    expect(res.status).toBe(200);
+
+    const next = await me.get("/api/budgets/2034/2");
+    expect(next.body.exists).toBe(true);
+    expect(next.body.incomes.map((i: any) => [i.source, i.status, i.displayOrder])).toEqual([["Salary", "pending", 0]]);
+    expect(next.body.expenses.map((e: any) => e.label)).toEqual(["Rent"]);
+    expect(await statementFor(cardId, 2034, 2)).toMatchObject({ dueDate: "2034-02-25" });
+
+    const again = await me.post("/api/budgets/2034/1/create-next");
+    expect(again.status).toBe(400);
+    expect(again.body.message).toBe("Next month budget already exists");
+  });
+
+  it("a new recurring income is added to later months that exist, without duplicates", async () => {
+    await me.post("/api/budgets/2035/3/incomes").send({ source: "Other", amount: "1" });
+    await me.post("/api/budgets/2035/5/incomes").send({ source: "Other", amount: "1" });
+    await me.post("/api/budgets/2035/2/incomes").send({ source: "Rent in", amount: "700", recurring: true });
+    await me.post("/api/budgets/2035/2/incomes").send({ source: "Rent in", amount: "700", recurring: true });
+
+    for (const month of [3, 5]) {
+      const res = await me.get(`/api/budgets/2035/${month}`);
+      const copies = res.body.incomes.filter((i: any) => i.source === "Rent in");
+      expect(copies).toHaveLength(1);
+      expect(copies[0]).toMatchObject({ status: "pending", displayOrder: 1 });
+    }
+    expect(await budgetRows(2035, 4)).toHaveLength(0); // months that don't exist are not created
+  });
+});

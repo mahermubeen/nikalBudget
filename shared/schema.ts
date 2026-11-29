@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   index,
+  uniqueIndex,
   jsonb,
   pgTable,
   timestamp,
@@ -64,7 +65,6 @@ export const creditCards = pgTable("credit_cards", {
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  index("idx_credit_cards_user_id").on(table.userId),
   index("idx_credit_cards_user_display").on(table.userId, table.displayOrder),
 ]);
 
@@ -100,9 +100,8 @@ export const cardStatements = pgTable("card_statements", {
   paidDate: date("paid_date"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  index("idx_card_statements_card_id").on(table.cardId),
-  index("idx_card_statements_card_year_month").on(table.cardId, table.year, table.month),
-  index("idx_card_statements_status").on(table.status),
+  // One statement per card per month; also serves lookups by card_id.
+  uniqueIndex("uq_card_statements_card_year_month").on(table.cardId, table.year, table.month),
   index("idx_card_statements_due_date").on(table.dueDate),
 ]);
 
@@ -133,7 +132,6 @@ export const loans = pgTable("loans", {
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  index("idx_loans_user_id").on(table.userId),
   index("idx_loans_user_display").on(table.userId, table.displayOrder),
 ]);
 
@@ -163,8 +161,8 @@ export const budgets = pgTable("budgets", {
   balanceUsed: decimal("balance_used", { precision: 12, scale: 2 }).default('0').notNull(), // Balance used from afterCardPayments
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  index("idx_budgets_user_id").on(table.userId),
-  index("idx_budgets_user_year_month").on(table.userId, table.year, table.month),
+  // One budget per user per month; also serves lookups by user_id.
+  uniqueIndex("uq_budgets_user_year_month").on(table.userId, table.year, table.month),
 ]);
 
 export const budgetsRelations = relations(budgets, ({ one, many }) => ({
@@ -196,9 +194,7 @@ export const incomes = pgTable("incomes", {
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  index("idx_incomes_budget_id").on(table.budgetId),
   index("idx_incomes_budget_display").on(table.budgetId, table.displayOrder),
-  index("idx_incomes_status").on(table.status),
 ]);
 
 export const incomesRelations = relations(incomes, ({ one }) => ({
@@ -231,10 +227,7 @@ export const expenses = pgTable("expenses", {
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  index("idx_expenses_budget_id").on(table.budgetId),
   index("idx_expenses_budget_display").on(table.budgetId, table.displayOrder),
-  index("idx_expenses_status").on(table.status),
-  index("idx_expenses_kind").on(table.kind),
   index("idx_expenses_linked_statement").on(table.linkedCardStatementId),
   index("idx_expenses_linked_loan").on(table.linkedLoanId),
 ]);
