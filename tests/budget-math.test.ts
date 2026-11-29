@@ -103,7 +103,7 @@ describe("date helpers", () => {
 describe("log sanitising", () => {
   it("replaces control characters so a path cannot forge log lines", async () => {
     const { sanitizeForLog } = await import("../server/httpSecurity");
-    expect(sanitizeForLog("/api/x\nGET /api/admin 200")).toBe("/api/x?GET /api/admin 200");
+    expect(sanitizeForLog("/api/x\nGET /api/admin 200")).toBe("/api/xGET /api/admin 200");
     expect(sanitizeForLog("/api/" + "a".repeat(500))).toHaveLength(200);
   });
 });

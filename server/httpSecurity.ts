@@ -6,7 +6,7 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** Strips control characters (newlines etc.) so a request path cannot forge log lines. */
 export function sanitizeForLog(value: string): string {
   // Newlines first (the pattern log-injection scanners recognise), then any other control characters.
-  return value.replace(/\r|\n/g, "?").replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+  return value.replace(/\n|\r/g, "").replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
 }
 
 /**
