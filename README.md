@@ -1,5 +1,7 @@
 # Nikal Budget
 
+**Live demo:** https://nikal-budget.vercel.app
+
 A mobile-first budgeting PWA for people who juggle several credit cards. It tracks each card's statement cycle, works out which bills fall due in a month, and plans **cash-outs**: how much to draw from which card so every bill and expense is covered.
 
 ## What it does
@@ -89,4 +91,4 @@ docs/           standards (ai-repo-kit), Supabase auth, PWA, design guidelines
 
 ## License
 
-[MIT](LICENSE)
+Copyright (c) 2025 Mubeen Ahmad. **All rights reserved.** The source is public for portfolio review only; it may not be copied, reused or redistributed. See [LICENSE](LICENSE).

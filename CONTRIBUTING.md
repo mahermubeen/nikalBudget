@@ -1,5 +1,10 @@
 # Contributing
 
+This is a personal portfolio project and outside contributions are not accepted. The source is published for review only (see `LICENSE`). Security reports are welcome: see `SECURITY.md`.
+
+Notes for the maintainer:
+
+
 1. Read `AGENTS.md` (applies to humans too) and the relevant file in `docs/standards/`.
 2. Set up: `npm ci`, copy `.env.example` to `.env` with your own values.
 3. Enable hooks once: `git config core.hooksPath .githooks`.

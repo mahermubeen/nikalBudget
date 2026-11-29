@@ -1,8 +1,9 @@
 {
   "name": "nikal-budget",
+  "private": true,
   "version": "1.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "NODE_ENV=development tsx server/index.ts",
     "build": "npm run build:api && vite build && npm run build:server",
