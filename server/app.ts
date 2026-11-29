@@ -40,7 +40,7 @@ async function buildApp(): Promise<express.Express> {
     const start = Date.now();
     res.on("finish", () => {
       if (req.path.startsWith("/api")) {
-        console.log(`${req.method} ${sanitizeForLog(req.path)} ${res.statusCode} in ${Date.now() - start}ms`);
+        console.log(`${sanitizeForLog(req.method)} ${sanitizeForLog(req.path)} ${res.statusCode} in ${Date.now() - start}ms`);
       }
     });
     next();
