@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Express, Request, RequestHandler } from "express";
 import { storage } from "./storage";
 import { validate } from "./validation";
+import { pool } from "./db";
 
 // Extend Express Request to include the authenticated user
 declare global {
@@ -87,7 +88,7 @@ export function getSession() {
     name: "nb.sid",
     secret: resolveSessionSecret(),
     store: new PgStore({
-      conString: process.env.DATABASE_URL,
+      pool, // reuse the app's pool: one set of connections per instance
       createTableIfMissing: false,
       ttl: sessionTtl,
       tableName: "sessions",
