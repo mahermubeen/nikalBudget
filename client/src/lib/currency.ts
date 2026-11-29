@@ -70,6 +70,17 @@ export function formatCurrency(amount: number | string, currencyCode: string): s
   }
 }
 
+/**
+ * An amount for an input field or plain text, without trailing zeros:
+ * "250000.00" -> "250000", "16550.50" -> "16550.5". Empty for null/"".
+ * Exact for the 2-decimal values the API returns.
+ */
+export function plainAmount(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  const n = Number(value);
+  return Number.isFinite(n) ? String(n) : String(value);
+}
+
 export function parseAmount(value: string): string {
   // Remove all non-numeric characters except decimal point
   const cleaned = value.replace(/[^0-9.]/g, '');

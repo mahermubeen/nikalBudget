@@ -46,7 +46,11 @@ export const cardBody = z.object({
   last4: z.string().regex(/^\d{4}$/).optional().or(z.literal("").transform(() => undefined)),
   statementDay: day,
   dueDay: day,
-  dayDifference: z.coerce.number().int().min(0).max(60),
+  dayDifference: z.coerce
+    .number()
+    .int()
+    .min(0, "Due date can't be before the statement date")
+    .max(60, "Due date must be within 60 days after the statement date"),
   firstStatementDate: isoDate.optional().nullable(),
   billingCycleDays: z.coerce.number().int().min(1).max(62).default(30),
   totalLimit: optionalMoney,
@@ -96,8 +100,10 @@ export function validate(part: Part, schema: z.ZodTypeAny): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req[part] ?? {});
     if (!result.success) {
+      const [first] = result.error.issues;
       return res.status(400).json({
-        message: "Invalid request",
+        // The first problem, readable on its own: the client shows it in a toast.
+        message: first ? `${first.message}${first.path.length ? ` (${first.path.join(".")})` : ""}` : "Invalid request",
         errors: result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       });
     }

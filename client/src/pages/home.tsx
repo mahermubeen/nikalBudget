@@ -233,6 +233,7 @@ export default function Home() {
     invalidate: [cardsKey],
     onSuccess: () => setShowAddCard(false),
     successToast: "Credit card added successfully",
+    errorTitle: "Couldn't save card", // show the server's reason (e.g. due date too far)
     errorMessage: "Failed to add card",
   });
 
@@ -319,6 +320,7 @@ export default function Home() {
       setEditingCard(null);
     },
     successToast: "Credit card updated successfully",
+    errorTitle: "Couldn't save card",
     errorMessage: "Failed to update card",
   });
 

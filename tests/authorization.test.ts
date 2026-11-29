@@ -224,7 +224,10 @@ describe("input validation", () => {
   ])("rejects %s with 400", async (_name, send) => {
     const res = await send();
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe("Invalid request");
+    // The first problem, in words the client can show; the full list is in `errors`.
+    expect(res.body.message).toEqual(expect.any(String));
+    expect(res.body.message).not.toBe("");
+    expect(res.body.errors.length).toBeGreaterThan(0);
   });
 });
 
