@@ -46,7 +46,7 @@
     "compression": "^1.8.1",
     "connect-pg-simple": "^10.0.0",
     "date-fns": "^3.6.0",
-    "dotenv": "^17.2.3",
+    "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "drizzle-zod": "^0.8.3",
     "express": "^4.21.2",
