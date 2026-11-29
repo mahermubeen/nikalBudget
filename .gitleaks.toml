@@ -1,0 +1,46 @@
+# ai-repo-kit: managed file. Re-running install.sh updates it.
+#
+# gitleaks loads this automatically (scripts/check.sh, scripts/public-ready.sh,
+# .githooks/pre-commit all scan "."). It keeps every default rule and adds the
+# ones below. Put project-specific allowlists in .gitleaksignore (fingerprints),
+# not here, so updates from the kit don't overwrite them.
+
+title = "ai-repo-kit"
+
+[extend]
+useDefault = true
+
+# Connection strings with an inline password, e.g.
+#   postgresql://postgres.<ref>:<real password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+# The default rules miss these: the password is short and low-entropy, and has
+# no recognisable prefix. A leaked database password bypasses RLS and every
+# application check, so treat it like a service-role key.
+[[rules]]
+id = "database-url-with-password"
+description = "Database connection string with an inline password"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|cockroachdb)://[^\s:@/'"`<>]+:([^\s@/'"`<>]{4,})@[^\s'"`<>]+'''
+secretGroup = 1
+keywords = ["postgres", "mysql", "mariadb", "mongodb", "redis", "amqp", "mssql", "sqlserver", "cockroachdb"]
+
+  # Placeholders used in docs and .env.example files.
+  [[rules.allowlists]]
+  description = "obvious placeholders"
+  regexTarget = "secret"
+  regexes = [
+    '''(?i)^\[[^\]]*\]$''',                 # [YOUR-PASSWORD], [PASSWORD]
+    '''(?i)^<[^>]*>$''',                    # <password>
+    '''(?i)^\$\{?[A-Z0-9_]+(:?-[^}]*)?\}?$''', # $DB_PASSWORD, ${DB_PASSWORD}, ${DB_PASSWORD:-dev-default}
+    '''(?i)^\{\{?[^}]*\}\}?$''',            # {password}, {{password}}
+    '''^[*xX.]+$''',                        # ****, xxxx, ...
+    '''(?i)^(your[-_]?)?(db[-_]?)?pass(word|wd)?$''',
+    '''(?i)^(changeme|change[-_]me|secret|example|placeholder|postgres|root|admin|test|dummy|unused)$''',
+  ]
+
+  # Local-only hosts (this machine or a docker-compose service): dev credentials,
+  # not reachable from outside. Real hosts are still flagged.
+  [[rules.allowlists]]
+  description = "local and docker-compose hosts"
+  regexTarget = "match"
+  regexes = [
+    '''@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|db|database|postgres|postgresql|mysql|mariadb|redis|mongo|mongodb|rabbitmq)(?::\d+)?(?:[/?#]|$)''',
+  ]
