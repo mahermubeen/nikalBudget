@@ -18,7 +18,7 @@ flowchart LR
 |---|---|
 | Expected users / peak req/s | Personal/small-group use: tens of users, < 5 req/s |
 | Data size | A few hundred rows per user per year |
-| Latency target (p95, dashboard load) | < 500 ms from a warm function |
+| Latency target (p95, dashboard load) | < 500 ms from a warm function. The function runs in `sin1`, the same region as the database (`ap-southeast-1`) |
 | Monthly cost ceiling | Free tiers (Vercel Hobby, Supabase Free) |
 
 ## Components
@@ -27,7 +27,8 @@ flowchart LR
 |---|---|---|
 | App factory | Middleware, logging, error handling; one instance per process | `server/app.ts` |
 | Auth | Sign-in/up, reset, sessions, `isAuthenticated`, fail-closed config | `server/supabaseAuth.ts` |
-| Routes | HTTP API, business rules (card limits, cash-out, next month) | `server/routes.ts` |
+| Routes | HTTP API: validate, call one service or storage method, respond | `server/routes.ts` |
+| Budget service | Business rules (card-bill payment, card limits, cash-out, next month), one transaction per operation | `server/services/budgetService.ts` |
 | Validation | zod schemas for every request | `server/validation.ts` |
 | Storage | All SQL; every user-data query filtered by `userId` | `server/storage.ts` |
 | Budget math | Pure KPI calculations | `server/budgetMath.ts` |
@@ -39,12 +40,14 @@ flowchart LR
 1. `GET /api/budgets/2026/1` with the session cookie.
 2. `isAuthenticated` validates the Supabase access token (cached for 5 minutes) and sets `req.supabaseUser`.
 3. `validate("params", yearMonthParams)` coerces and range-checks year and month.
-4. `storage.getBudgetWithRelations(userId, ...)` loads the budget, incomes, expenses and linked statements/loans in one relational query; the budget is created if missing.
-5. `computeTotals` derives the KPIs; the response includes the card statements due that month.
+4. `budgetService.getMonth` runs two queries in parallel: the budget with incomes, expenses and linked statements/loans (one relational query), and the card statements due that month (filtered by due date in SQL).
+5. `computeTotals` derives the KPIs. The GET never writes: a month with no budget returns `exists: false`, and the first income or expense creates it.
 
 ## Data model and access control
 
 `users` 1─* `credit_cards` 1─* `card_statements`; `users` 1─* `loans`; `users` 1─* `budgets` (one per year/month) 1─* `incomes`, `expenses`. An expense is `REGULAR`, `CARD_BILL` (linked to a statement) or `LOAN` (linked to a loan). Money is `numeric(12,2)`. Deletes cascade from the user.
+
+`budgets (user_id, year, month)` and `card_statements (card_id, year, month)` are unique, and on-demand creation uses `INSERT … ON CONFLICT DO NOTHING`, so concurrent requests cannot create duplicates. Every operation that writes more than one row (paying a card bill, cash-out and its reset, next month) runs in one transaction, and balance changes are applied in SQL (`available_limit = available_limit + $delta`), so concurrent clicks cannot lose an update and `numeric` keeps exact cents.
 
 Access control lives in the application layer: the server connects as the table owner, and `storage.ts` adds `user_id = $me` (or `budget_id IN (my budgets)`) to every read and write. RLS with no policies is a second wall against the public Data API, not the primary mechanism, because the server is the only client.
 

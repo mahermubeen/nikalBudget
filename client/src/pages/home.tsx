@@ -29,7 +29,9 @@ interface ExpenseWithDueDate extends Expense {
 }
 
 interface BudgetData {
-  budget: Budget;
+  /** False when no budget row exists for the month yet (GET never creates one). */
+  exists: boolean;
+  budget: Budget | null;
   incomes: Income[];
   expenses: ExpenseWithDueDate[];
   cardStatements: any[];
@@ -763,7 +765,9 @@ export default function Home() {
       await apiRequest('POST', `/api/budgets/${year}/${month}/create-next`);
     },
     onSuccess: () => {
-      // Move to next month
+      // The cached next-month query still says "doesn't exist": refetch budgets and statements.
+      queryClient.invalidateQueries({ queryKey: ['/api/budgets'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/cards'] });
       handleNextMonth();
       toast({ title: "Next month created with recurring items" });
     },
@@ -1032,8 +1036,8 @@ export default function Home() {
               />
             </div>
 
-            {/* Create Next Month - only show if next month doesn't exist */}
-            {!nextMonthBudgetData && (
+            {/* Create Next Month - only show once we know next month doesn't exist */}
+            {nextMonthBudgetData?.exists === false && (
               <div className="flex justify-center">
                 <Button
                   variant="outline"

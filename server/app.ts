@@ -4,6 +4,7 @@ import "dotenv/config";
 import express, { type Request, type Response, type NextFunction } from "express";
 import compression from "compression";
 import { registerRoutes } from "./routes";
+import { ServiceError } from "./services/budgetService";
 import { SAFE_METHODS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
 
 let appPromise: Promise<express.Express> | null = null;
@@ -53,9 +54,11 @@ async function buildApp(): Promise<express.Express> {
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = Number(err?.status || err?.statusCode) || 500;
     if (status >= 500) console.error("Unhandled error:", err);
-    // Only client errors (4xx) may echo their message; 5xx stay generic.
+    // Only client errors (4xx) may echo their message (and a ServiceError's details); 5xx stay generic.
+    const clientError = status < 500 && err?.expose !== false;
     res.status(status).json({
-      message: status < 500 && err?.expose !== false && err?.message ? err.message : "Internal Server Error",
+      ...(clientError && err instanceof ServiceError ? err.details : {}),
+      message: clientError && err?.message ? err.message : "Internal Server Error",
     });
   });
 
