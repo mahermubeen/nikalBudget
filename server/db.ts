@@ -7,14 +7,21 @@ if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL must be set");
 }
 
-// Use the Supabase **pooled** URL (port 6543, pgbouncer=true)
-// Optimized pool configuration for serverless environments
+// Use the Supabase **pooled** URL (port 6543, transaction mode).
+// TLS: Supabase requires SSL. To also verify the server certificate, set
+// DATABASE_CA_CERT to the PEM from Supabase Dashboard -> Database -> SSL
+// Configuration. Without it the connection is encrypted but the certificate is
+// not checked (Supabase's CA is not in Node's public trust store).
+const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
+const ssl = ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false };
+
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }, // Supabase requires SSL
-  // Optimized pool settings for Vercel serverless functions
-  max: 20, // Maximum number of clients in the pool
-  min: 2, // Minimum number of clients to keep
+  ssl,
+  // Serverless: each Vercel instance has its own pool, and Supabase's pooler
+  // (port 6543) multiplexes them. Keep it small.
+  max: 5,
+  min: 0,
   idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
   connectionTimeoutMillis: 10000, // Timeout after 10 seconds if can't connect
   // Statement timeout to prevent long-running queries
