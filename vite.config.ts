@@ -30,7 +30,12 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: undefined, // Let Vite handle chunking automatically
+        // React changes far less often than app code: keep it in its own
+        // long-cached chunk so a deploy doesn't make users download it again.
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "vendor-react";
+          return undefined; // everything else: Rollup's per-route chunks, so pages only load what they use
+        },
       },
     },
   },

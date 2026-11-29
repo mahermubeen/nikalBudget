@@ -54,7 +54,9 @@ export const queryClient = new QueryClient({
       networkMode: 'online', // Only run queries when online
     },
     mutations: {
-      retry: 1, // Retry mutations once on network failure
+      // Never auto-retry writes: a POST that reached the server but lost its
+      // response would run twice (e.g. a duplicate income or cash-out).
+      retry: false,
       networkMode: 'online',
     },
   },

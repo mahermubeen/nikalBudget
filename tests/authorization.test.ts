@@ -88,6 +88,8 @@ describe("authentication", () => {
     const res = await request(app).get("/api/health");
     expect(res.status).toBe(200);
     expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["x-frame-options"]).toBe("DENY");
   });
 });
 
