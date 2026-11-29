@@ -15,14 +15,14 @@ async function seed() {
   console.log("🌱 Starting seed...");
 
   try {
-    // Note: In production, users are created via Replit Auth
+    // Note: in production, users are created on sign-up (Supabase Auth)
     // This seed is for demo purposes - we'll create a test user
     
     // Check if demo user exists
     const [existingUser] = await db
       .select()
       .from(users)
-      .where(eq(users.email, 'demo@budgetnikal.com'));
+      .where(eq(users.email, 'demo@example.com'));
 
     let demoUser;
     if (existingUser) {
@@ -34,7 +34,7 @@ async function seed() {
         .insert(users)
         .values({
           id: 'demo-user-123',
-          email: 'demo@budgetnikal.com',
+          email: 'demo@example.com',
           firstName: 'Ahmed',
           lastName: 'Khan',
           currencyCode: 'PKR',
@@ -345,9 +345,9 @@ async function seed() {
 
     console.log("🎉 Seed completed successfully!");
     console.log("\nDemo Account:");
-    console.log("Email: demo@budgetnikal.com");
+    console.log("Email: demo@example.com");
     console.log("User ID: demo-user-123");
-    console.log("\nNote: When using Replit Auth, data will be associated with your authenticated user.");
+    console.log("\nNote: with Supabase Auth, data belongs to the signed-in user; this seed is for the dev demo user.");
 
   } catch (error) {
     console.error("❌ Error seeding database:", error);

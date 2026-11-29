@@ -1,52 +1,73 @@
 # Architecture
 
 ## Overview
-<!-- 3-5 sentences: what the system does and its main parts. -->
+
+Nikal Budget is a single-tenant-per-user web app. A React PWA talks only to its own Express API. The API authenticates with Supabase Auth, validates every request, scopes every query to the signed-in user, and stores everything in one Postgres database. On Vercel the API runs as one serverless function; locally and with `npm start` it runs as a plain Node server. Both use the same `createApp()`.
 
 ```mermaid
 flowchart LR
-  user[User] --> web[Web / mobile app]
-  web -->|own API only| api[Backend: auth, validation, rate limits, budget caps]
-  api --> db[(Database, RLS on)]
-  api --> cache[(Redis: cache, rate limits)]
-  api --> queue[[Job queue]]
-  api --> ext[Paid / secret-keyed services: LLM, S3, email]
+  user[User / PWA] -->|HTTPS, session cookie| api[Express API<br/>server/app.ts]
+  api -->|validate token, sign-in, reset| auth[Supabase Auth]
+  api -->|Drizzle, TLS, as table owner| db[(Postgres<br/>RLS on, no policies)]
+  anon[Anyone with the anon key] -. PostgREST: 0 rows .-> db
 ```
 
 ## Numbers
-<!-- From docs/standards/SYSTEM_DESIGN.md section 0. -->
+
 | | Value |
 |---|---|
-| Expected users / peak req/s | |
-| Data size now / in a year | |
-| Latency target (p95, main action) | |
-| Monthly cost ceiling | |
+| Expected users / peak req/s | Personal/small-group use: tens of users, < 5 req/s |
+| Data size | A few hundred rows per user per year |
+| Latency target (p95, dashboard load) | < 500 ms from a warm function |
+| Monthly cost ceiling | Free tiers (Vercel Hobby, Supabase Free) |
 
 ## Components
+
 | Part | Responsibility | Code |
 |---|---|---|
-| | | |
+| App factory | Middleware, logging, error handling; one instance per process | `server/app.ts` |
+| Auth | Sign-in/up, reset, sessions, `isAuthenticated`, fail-closed config | `server/supabaseAuth.ts` |
+| Routes | HTTP API, business rules (card limits, cash-out, next month) | `server/routes.ts` |
+| Validation | zod schemas for every request | `server/validation.ts` |
+| Storage | All SQL; every user-data query filtered by `userId` | `server/storage.ts` |
+| Budget math | Pure KPI calculations | `server/budgetMath.ts` |
+| Schema | Tables, relations, insert schemas | `shared/schema.ts`, `migrations/` |
+| Entrypoints | Vercel function / standalone server | `api/app.ts`, `server/index.ts` |
 
-## Data flow for the main use case
-1.
+## Data flow: loading a month
+
+1. `GET /api/budgets/2026/1` with the session cookie.
+2. `isAuthenticated` validates the Supabase access token (cached for 5 minutes) and sets `req.supabaseUser`.
+3. `validate("params", yearMonthParams)` coerces and range-checks year and month.
+4. `storage.getBudgetWithRelations(userId, ...)` loads the budget, incomes, expenses and linked statements/loans in one relational query; the budget is created if missing.
+5. `computeTotals` derives the KPIs; the response includes the card statements due that month.
 
 ## Data model and access control
-<!-- Main tables and relationships; how RLS / tenant scoping works; which role the app connects as. -->
+
+`users` 1─* `credit_cards` 1─* `card_statements`; `users` 1─* `loans`; `users` 1─* `budgets` (one per year/month) 1─* `incomes`, `expenses`. An expense is `REGULAR`, `CARD_BILL` (linked to a statement) or `LOAN` (linked to a loan). Money is `numeric(12,2)`. Deletes cascade from the user.
+
+Access control lives in the application layer: the server connects as the table owner, and `storage.ts` adds `user_id = $me` (or `budget_id IN (my budgets)`) to every read and write. RLS with no policies is a second wall against the public Data API, not the primary mechanism, because the server is the only client.
 
 ## Caching
-<!-- What is cached, key, TTL, invalidation, what happens when the cache is down. "Nothing yet" is a fine answer. -->
+
+- Validated access tokens: in-memory map, 5-minute TTL, capped at 1,000 entries per instance.
+- API responses: `Cache-Control: no-store` (personal financial data). Static assets: immutable, 1 year (`vercel.json`).
+- Client: TanStack Query cache, invalidated after each mutation.
 
 ## Rate limiting and quotas
-<!-- Which routes, keyed by what, algorithm, where the counter lives, fail-open or fail-closed. -->
 
-## Cost and budget caps
-<!-- Each paid service: provider-side cap, per-user quota, kill switch. -->
+`express-rate-limit` per IP on the credential routes (see SECURITY.md). Counters are in memory per instance and fail open when an instance restarts. Supabase Auth applies global limits.
 
 ## Scaling and bottlenecks
-<!-- What breaks first at 10x load, and what you'd change. Load-test results. -->
+
+At 10x load the first limit is Postgres connections: each warm function instance holds a pool of up to 5, and Supabase's transaction pooler (port 6543) multiplexes them. Next is the per-request token validation call to Supabase (the cache absorbs most of it). Neither matters at the expected size.
 
 ## Decisions and trade-offs
-<!-- The short version; full records in docs/decisions/. This is the answer to "why did you choose this approach?" -->
+
 | Decision | Why | Alternative rejected |
 |---|---|---|
-| | | |
+| All data access through the Express API | One place for authorisation, validation and business rules; the client never holds DB credentials | Supabase client + RLS policies from the browser: would split the business logic and needs careful `auth.uid()` policies on every table |
+| RLS on, zero policies | Makes the public anon key harmless while the server (owner) keeps full access | Disabling the Data API entirely: also fine, but RLS is visible in migrations and checked by the gate |
+| Server-side sessions holding Supabase tokens | httpOnly cookie, no tokens in JS, easy logout | Storing JWTs in localStorage: exposed to XSS |
+| One `createApp()` for Vercel and Node | Removed a 1,400-line copy that had drifted (production was running stale logic) | Hand-syncing two route files |
+| PGlite for API tests | Real Postgres semantics and the real migrations, no Docker in CI | Mocking the storage layer: would not catch missing SQL filters |

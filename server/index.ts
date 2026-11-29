@@ -1,7 +1,7 @@
 // Standalone server: dev (Vite middleware + HMR) or `npm start` (static build).
 import { createServer } from "http";
 import createApp from "./app";
-import { setupVite, serveStatic, log } from "./vite";
+import { serveStatic } from "./static";
 
 (async () => {
   const app = await createApp();
@@ -9,6 +9,7 @@ import { setupVite, serveStatic, log } from "./vite";
 
   // Vite / static last so their catch-all does not shadow /api routes.
   if (app.get("env") === "development") {
+    const { setupVite } = await import("./vite"); // dev-only dependency
     await setupVite(app, server);
   } else {
     serveStatic(app);
@@ -16,6 +17,6 @@ import { setupVite, serveStatic, log } from "./vite";
 
   const port = parseInt(process.env.PORT || "5000", 10);
   server.listen(port, "0.0.0.0", () => {
-    log(`serving on port ${port}`);
+    console.log(`serving on port ${port}`);
   });
 })();

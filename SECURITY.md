@@ -2,33 +2,34 @@
 
 ## Reporting a vulnerability
 
-Please report privately via GitHub → Security → "Report a vulnerability" (or email `security@<your-domain>`). Don't open a public issue. You'll get a reply within 7 days.
+Please report privately via GitHub → **Security → Report a vulnerability**. Don't open a public issue. You'll get a reply within 7 days.
 
 ## Risks considered
 
-<!-- One row per real risk in THIS project. Point at the code that handles it. Delete rows that don't apply. -->
-
 | Risk | How it's handled |
 |---|---|
-| Secrets | Loaded from environment variables (see `.env.example`); `.env*` gitignored; gitleaks in pre-commit and CI. |
-| Authentication | <!-- provider / hashing / session settings, file path --> |
-| Authorisation (IDOR) | <!-- how every query is scoped to the current user, file path --> |
-| Input validation / injection | <!-- schema validation at boundaries, parameterised queries --> |
-| XSS / CSRF | <!-- framework escaping, CSP, SameSite cookies / tokens --> |
-| Rate limiting / abuse | <!-- per user + per IP, shared store, which routes, trusted proxy for client IP --> |
-| Database access (RLS) | <!-- RLS on every user table, policies, app role without BYPASSRLS, policy tests --> |
-| Secret-keyed services | <!-- all called from the backend only; no secrets in client bundles --> |
-| Cost / budget caps | <!-- provider-side limits, per-user quotas, kill switch --> |
-| File uploads | <!-- limits, type checks, storage --> |
-| Payments | <!-- Stripe Checkout/Elements, webhook signature verification, server-side amounts --> |
-| AI features | <!-- untrusted content delimited, output schema-validated, no tools with side effects without confirmation --> |
-| Personal data | <!-- what is stored, where, retention, deletion --> |
-| Dependencies | Lockfile committed; dependency audit + Dependabot; CodeQL. |
+| Secrets | Environment variables only (`.env.example` holds placeholders); `.env*` gitignored; gitleaks in pre-commit and CI. No service-role key is used anywhere. |
+| Authentication | Supabase Auth (email + password, email confirmation). The server keeps the Supabase tokens in a Postgres-backed session; `isAuthenticated` validates the access token on each request (5-minute cache) and refreshes it once if expired. A session without a token is never trusted. `server/supabaseAuth.ts` |
+| Fail-closed config | In production the server refuses to start without `SUPABASE_URL`/`SUPABASE_ANON_KEY` (so the dev demo-login cannot be exposed) or without a 32+ character `SESSION_SECRET`. `assertAuthConfigured`, `resolveSessionSecret`; tested in `tests/auth-config.test.ts` |
+| Authorisation (IDOR) | Every storage method takes `userId` and filters in SQL; incomes/expenses are scoped through `budgets.user_id`; linked statement/loan/card ids are ownership-checked. Unowned ids return 404. `server/storage.ts`; tested route-by-route in `tests/authorization.test.ts` |
+| Input validation / injection | zod schemas on every body, param and query (`server/validation.ts`); 100 kB body limit; Drizzle parameterised queries; the only raw SQL (reorder) uses bound parameters and constant identifiers. |
+| XSS / CSRF | React escaping; no `dangerouslySetInnerHTML` with user data. Session cookie is httpOnly, `sameSite=lax`, `secure` in production, regenerated on login. |
+| Rate limiting / abuse | Per-IP limits on sign-in, signup, reset and change-password (20/15 min) and forgot-password (5/hour) with `trust proxy` 1 for Vercel. Supabase Auth limits apply on top. |
+| Database access (RLS) | RLS enabled with no policies on every `public` table, and Data API roles' grants revoked (`migrations/0001_enable_rls.sql`), so the public anon key reads nothing via PostgREST. This includes `sessions`, which holds users' tokens. The server connects as the table owner. Kit gate `database: row level security on every table`. |
+| Password reset | Reset links use the fixed `RESET_PASSWORD_URL` (never the request's Host header). The same response is returned whether or not the email exists. The new password is set as the user via their recovery token. |
+| Error handling / logging | 5xx responses are generic; details go to server logs only. Logs contain method, path, status and time: no bodies, emails, tokens or session objects. `server/app.ts` |
+| Transport | HTTPS on Vercel. DB over TLS; certificate verified when `DATABASE_CA_CERT` is set (`server/db.ts`). |
+| Personal data | Name, email, optional phone number, and the user's budget figures. No card numbers (only an optional last 4 digits). Deleting a user cascades to all their data. |
+| Dependencies | Lockfile committed; `npm audit` in the gate (0 production vulnerabilities); Dependabot; CodeQL. |
 
 ## Break-it passes
-<!-- Date, environment, what was tried, what was found and fixed. See docs/standards/BREAK_IT.md. -->
+
+- **2026-11-29, local (PGlite):** signed in as one user and tried to read, update, delete, reorder, link and cash out against another user's card, loan, income, expense and statement ids. Before the fix all writes succeeded. After it, every attempt gets 404/400 or is ignored, and the victim's rows are byte-for-byte unchanged (`tests/authorization.test.ts`). Verified the tests fail when the ownership filter is removed.
 
 ## Known gaps
 
-<!-- Be honest: what isn't handled yet and why. Reviewers trust this section more than the table. -->
--
+- Rate limits are in memory per serverless instance, so a distributed attacker can exceed them. A shared store (e.g. Upstash Redis) would make them global.
+- Without `DATABASE_CA_CERT` the DB connection is encrypted but the server certificate is not verified.
+- The access-token cache means a revoked session keeps working for up to 5 minutes.
+- Logout destroys the server session; the Supabase refresh token is discarded with it but is not revoked server-side.
+- One moderate, dev-only advisory remains: an old esbuild bundled inside drizzle-kit (its dev server is not used).

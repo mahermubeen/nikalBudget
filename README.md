@@ -1,210 +1,92 @@
-# Budget Nikal
+# Nikal Budget
 
-A mobile-first budget management application with intelligent credit card cycle tracking and cash-out planning.
+A mobile-first budgeting PWA for people who juggle several credit cards. It tracks each card's statement cycle, works out which bills fall due in a month, and plans **cash-outs**: how much to draw from which card so every bill and expense is covered.
 
-## Features
+## What it does
 
-### ✅ Complete MVP Implementation
+- **Credit cards:** statement day, due day and limits per card; statements for each month are predicted from the card's cycle.
+- **Monthly budget:** incomes and expenses with pending/done status; expenses are regular, card bills (linked to a statement) or loan installments.
+- **Dashboard KPIs:** income, card bills, other expenses, balance (money actually received minus money actually paid) and **need** (what is still short, card bills first).
+- **Cash-out planner:** suggests withdrawals across cards to cover the need and keeps each card's available limit in step.
+- **Next month:** copies recurring incomes and expenses and predicts next month's card statements.
+- **PWA:** installable on iOS, Android and desktop ([docs/pwa.md](docs/pwa.md)). Multi-currency display.
 
-1. **Replit Authentication**
-   - Secure user authentication with email/password
-   - Session management with PostgreSQL
-   - Isolated user data
+## Stack
 
-2. **Multi-Currency Support**
-   - Full ISO 4217 currency list (20+ currencies)
-   - Proper formatting with symbols and thousands separators
-   - Safe numeric storage (decimal precision)
+| Layer | Choice |
+|---|---|
+| Client | React 18, Vite, TanStack Query, Wouter, Tailwind + shadcn/ui |
+| Server | Express (TypeScript), zod validation, Drizzle ORM |
+| Data | Postgres on Supabase; RLS enabled on every table |
+| Auth | Supabase Auth (email + password), server-side sessions in Postgres |
+| Hosting | Vercel: static client + one serverless function (`api/`) |
 
-3. **Credit Card Management**
-   - Add cards with nickname, issuer, last 4 digits
-   - Dynamic cycle prediction (auto-calculates future statement/due dates)
-   - Tracks day difference between statement and due date
-   - Monthly statement tracking with total due, minimum due, available limit
+## Architecture
 
-4. **Loan Management**
-   - Create loans with installment amount and due date
-   - Automatically recurring
-   - Appears in monthly expenses
-
-5. **Monthly Budget Planning**
-   - Income items with source, amount, recurring flag, status toggle
-   - Expense items with label, amount, recurring flag, status toggle
-   - Expense kinds: REGULAR, CARD_BILL, LOAN
-   - Automatic totals calculation:
-     - `cardsTotal = sum(CardStatements.totalDue)`
-     - `nonCardExpensesTotal = sum(Expenses where kind != CARD_BILL)`
-     - `incomeTotal = sum(Income)`
-     - `afterCardPayments = incomeTotal - cardsTotal`
-     - `need = max(0, nonCardExpensesTotal - afterCardPayments)`
-
-6. **Cash-Out Planner**
-   - Smart withdrawal suggestions (prioritizes later due dates, then larger limits)
-   - Slider-based amount adjustment
-   - Validation against available limits
-   - Creates expenses when applied: "Cash-out – {CardNickname}"
-
-7. **Recurring Items & Next Month**
-   - Mark income/expenses as recurring
-   - Create next month: copies recurring items, predicts card statement dates
-   - Loans automatically included in new months
-
-8. **Mobile-First UI**
-   - Large touch targets (min-h-12 for all interactive elements)
-   - Responsive grid layouts (1/2/4 columns)
-   - KPI cards showing all key metrics
-   - Status badges with visual indicators
-   - Monospaced currency displays
-   - Clean, professional fintech design
-
-## API Endpoints
-
-### Authentication
-- `GET /api/auth/user` - Get current user info
-- `GET /api/login` - Start login flow (Replit Auth)
-- `GET /api/logout` - Log out
-
-### Settings
-- `PATCH /api/settings/currency` - Update display currency
-
-### Credit Cards
-- `GET /api/cards` - Get all user's credit cards
-- `POST /api/cards` - Create new credit card
-
-### Loans
-- `GET /api/loans` - Get all user's loans
-- `POST /api/loans` - Create new loan
-
-### Budgets
-- `GET /api/budgets/:year/:month` - Get budget with incomes, expenses, card statements, and totals
-
-### Income
-- `POST /api/budgets/:year/:month/incomes` - Create income item
-- `PATCH /api/incomes/:id/status` - Toggle income status (pending/done)
-
-### Expenses
-- `POST /api/budgets/:year/:month/expenses` - Create expense item
-- `PATCH /api/expenses/:id/status` - Toggle expense status (pending/done)
-
-### Cash-Out Planner
-- `POST /api/budgets/:year/:month/cash-out` - Apply cash-out plan (creates expenses)
-
-### Create Next Month
-- `POST /api/budgets/:year/:month/create-next` - Create next month with recurring items and predicted card dates
-
-## Tech Stack
-
-### Frontend
-- **React 18** with TypeScript
-- **Wouter** for routing
-- **TanStack Query** for data fetching and caching
-- **Tailwind CSS** + **Shadcn UI** for styling
-- **React Hook Form** + **Zod** for form validation
-- **date-fns** for date manipulation
-- **Lucide React** for icons
-
-### Backend
-- **Express.js** with TypeScript
-- **PostgreSQL** (Neon) for data persistence
-- **Drizzle ORM** for type-safe database operations
-- **Replit Auth** (OpenID Connect) for authentication
-- **Passport.js** for session management
-- **connect-pg-simple** for PostgreSQL session storage
-
-## Database Schema
-
-### Core Tables
-- `users` - User accounts (from Replit Auth)
-- `sessions` - Session storage (for Replit Auth)
-- `credit_cards` - User's credit cards
-- `card_statements` - Monthly card statements
-- `loans` - User's loans
-- `budgets` - Monthly budgets
-- `incomes` - Income items
-- `expenses` - Expense items (with kind: REGULAR/CARD_BILL/LOAN)
-
-### Key Features
-- All monetary values use `decimal(12, 2)` for precision
-- Proper foreign key relationships with cascade deletes
-- Recurring flags on incomes, expenses, and loans
-- Status tracking (pending/done) with paid dates
-- Linked references for card bills and loan payments
-
-## Setup & Running
-
-### Prerequisites
-- Node.js 20+
-- PostgreSQL database (auto-provisioned on Replit)
-
-### Environment Variables
-All required secrets are auto-configured on Replit:
-- `DATABASE_URL` - PostgreSQL connection string
-- `SESSION_SECRET` - Session encryption key
-- `REPL_ID` - Replit app ID (for OAuth)
-- `ISSUER_URL` - OAuth issuer URL
-
-### Installation
-```bash
-# Dependencies are auto-installed on Replit
-npm install
+```
+browser ──HTTPS──> Vercel
+                    ├─ static client (dist/public)
+                    └─ api/app.ts ──> server/app.ts (Express)
+                                        ├─ supabaseAuth.ts  sign-in/up, sessions, isAuthenticated
+                                        ├─ routes.ts        validated routes (server/validation.ts)
+                                        └─ storage.ts       every query filtered by the signed-in user
+                                              │
+                                              └──> Postgres (Supabase pooler, TLS)
 ```
 
-### Database Migration
+- The browser never talks to the database or to Supabase's Data API. All reads and writes go through the server.
+- **Authorization:** every storage method takes the signed-in user's id and filters on it in SQL (incomes and expenses through their budget). A guessed id from another account matches nothing and the API returns 404. `tests/authorization.test.ts` tries every route as another user.
+- **Defence in depth:** RLS is enabled with no policies on every table (`migrations/0001_enable_rls.sql`), so the public Supabase anon key cannot read data through PostgREST. The server connects as the table owner and is unaffected.
+- **Sessions:** an httpOnly, `sameSite=lax` cookie that is `secure` in production. Sessions are stored in Postgres and the Supabase access token is validated on each request (cached for 5 minutes).
+- See [SECURITY.md](SECURITY.md) for the threat model and [ARCHITECTURE.md](ARCHITECTURE.md) for more detail.
+
+## Run locally
+
+Requirements: Node 20.19+ (22 recommended) and a Postgres database (a free Supabase project or local Postgres).
+
 ```bash
-# Push schema to database
-npm run db:push
+npm ci
+cp .env.example .env          # set DATABASE_URL; leave SUPABASE_* empty for dev login
+npm run db:push               # create tables from shared/schema.ts (new database)
+psql "$DATABASE_URL" -f migrations/0001_enable_rls.sql
+npx tsx server/seed.ts        # optional demo data (demo@example.com)
+npm run dev                   # http://localhost:5000
 ```
 
-### Seed Demo Data
-```bash
-# Populate database with sample data
-npx tsx server/seed.ts
+With `SUPABASE_URL` and `SUPABASE_ANON_KEY` empty and `NODE_ENV=development`, `/api/login` signs you in as a local demo user. In production that mode is impossible: the server refuses to start without Supabase and a 32+ character `SESSION_SECRET`.
+
+To use real auth locally, set the Supabase variables and follow [docs/supabase-auth.md](docs/supabase-auth.md).
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | API + client with hot reload on :5000 |
+| `npm test` | API tests against an in-memory Postgres (PGlite) with the real migrations, plus unit tests |
+| `npm run lint` / `npm run typecheck` | ESLint / `tsc --noEmit` |
+| `npm run build` | Vercel function bundle, client build, standalone server (`dist/index.js`) |
+| `npm start` | Run the standalone production build |
+| `npm run db:generate` | New SQL migration from `shared/schema.ts` changes |
+| `scripts/check.sh [--full]` | The full quality gate (lint, types, tests, build, audit, secret scan, RLS check) |
+
+## Deploy (Vercel)
+
+1. Import the repo in Vercel. `vercel.json` already sets the build and routes `/api/*` to the function.
+2. Set environment variables: `DATABASE_URL` (Supabase pooler, port 6543), `SESSION_SECRET`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `RESET_PASSWORD_URL`, `NODE_ENV=production`, and optionally `DATABASE_CA_CERT`.
+3. Apply `migrations/0001_enable_rls.sql` in the Supabase SQL editor, then check **Advisors → Security** shows no RLS warnings.
+
+## Project layout
+
 ```
-
-This creates:
-- Demo user: demo@budgetnikal.com
-- 2 credit cards: JS Bank, Alfalah Bank
-- 1 loan: Faysal Installment
-- September 2025 budget (completed)
-- October 2025 budget (in progress)
-- Realistic Pakistani banking examples
-
-### Run Application
-```bash
-# Start development server
-npm run dev
+client/src/     pages, components (components/ui is generated shadcn), hooks, lib
+server/         app.ts, routes.ts, storage.ts, supabaseAuth.ts, validation.ts, budgetMath.ts
+shared/         schema.ts: Drizzle tables, relations, insert schemas
+api/            Vercel entry (wraps server/app.ts)
+migrations/     SQL migrations (baseline + RLS)
+tests/          vitest + supertest
+docs/           standards (ai-repo-kit), Supabase auth, PWA, design guidelines
 ```
-
-Application runs on `http://localhost:5000`
-
-## Usage
-
-1. **Login** - Click "Get Started" and sign in with Replit Auth
-2. **View Dashboard** - See current month's budget with KPI cards
-3. **Add Income/Expenses** - Click + buttons to add items
-4. **Manage Cards/Loans** - Add credit cards and loans for tracking
-5. **Toggle Status** - Click checkboxes to mark items as done
-6. **Use Cash-Out Planner** - Click "Plan Cash-Out" to optimize withdrawals
-7. **Create Next Month** - Copy recurring items to next month
-8. **Change Currency** - Go to Settings to select your preferred currency
-
-## Design Principles
-
-- **Mobile-First**: Optimized for iPhone and laptop
-- **Clean & Modern**: Professional fintech aesthetic
-- **Large Touch Targets**: All buttons and inputs are min-h-12 (48px)
-- **Monospaced Numbers**: All currency amounts use monospace font
-- **Status Indicators**: Color-coded badges for quick status checks
-- **Responsive**: 1 column mobile → 2 columns tablet → 4 columns desktop
-
-## Footer
-
-Every page displays: **"A product by DEVPOOL."**
 
 ## License
 
-MIT
-
----
-
-Built with ❤️ using Replit
+[MIT](LICENSE)
