@@ -1,5 +1,4 @@
 import type { Express } from "express";
-import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated, getUserId, updateUserEmailInAuth } from "./supabaseAuth";
 import { z } from "zod";
@@ -7,7 +6,7 @@ import { db } from "./db";
 import { budgets, incomes } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
-export async function registerRoutes(app: Express): Promise<Server> {
+export async function registerRoutes(app: Express): Promise<void> {
   // Auth middleware
   await setupAuth(app);
 
@@ -1425,8 +1424,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  const httpServer = createServer(app);
-  return httpServer;
 }
 
 // Helper functions

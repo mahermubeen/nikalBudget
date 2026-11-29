@@ -1,48 +1,61 @@
-// server/app.ts
+// The one Express app. Used by the dev/standalone server (server/index.ts)
+// and by the Vercel function (api/app.ts). Do not build a second copy.
 import "dotenv/config";
-import express, { Request, Response, NextFunction } from "express";
+import express, { type Request, type Response, type NextFunction } from "express";
+import compression from "compression";
 import { registerRoutes } from "./routes";
 
-declare module "http" { interface IncomingMessage { rawBody: unknown } }
+let appPromise: Promise<express.Express> | null = null;
 
-let appInstance: express.Express | null = null;
-
-export default async function createApp() {
-  // Return cached instance if already initialized
-  if (appInstance) return appInstance;
-
+async function buildApp(): Promise<express.Express> {
   const app = express();
+  app.disable("x-powered-by");
 
-  app.use(express.json({
-    verify: (req: any, _res, buf) => { req.rawBody = buf; }
-  }));
-  app.use(express.urlencoded({ extended: false }));
+  app.use(compression({ threshold: 1024 }));
+  app.use(express.json({ limit: "100kb" }));
+  app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
-  // lightweight API log
+  // API responses carry personal financial data: never cache them.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+
+  // Access log: method, path, status, duration. Never log bodies (they hold
+  // budgets, emails and tokens).
   app.use((req, res, next) => {
-    const start = Date.now(); let body: any;
-    const orig = res.json.bind(res);
-    (res as any).json = (b: any) => { body = b; return orig(b); };
+    const start = Date.now();
     res.on("finish", () => {
-      if (req.path.startsWith("/api"))
-        console.log(`${req.method} ${req.path} ${res.statusCode} in ${Date.now()-start}ms`);
+      if (req.path.startsWith("/api")) {
+        console.log(`${req.method} ${req.path} ${res.statusCode} in ${Date.now() - start}ms`);
+      }
     });
     next();
   });
 
-  // ⬇️ mount all your routes under /api inside registerRoutes
-  // IMPORTANT: registerRoutes is async because it sets up auth
-  await registerRoutes(app);
-
-  // health
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-  // error handler
+  await registerRoutes(app);
+
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    res.status(status).json({ message: err.message || "Internal Server Error" });
+    const status = Number(err?.status || err?.statusCode) || 500;
+    if (status >= 500) console.error("Unhandled error:", err);
+    // Only client errors (4xx) may echo their message; 5xx stay generic.
+    res.status(status).json({
+      message: status < 500 && err?.expose !== false && err?.message ? err.message : "Internal Server Error",
+    });
   });
 
-  appInstance = app;
   return app;
+}
+
+/** Returns the app, building it once per process (serverless instances reuse it). */
+export default function createApp(): Promise<express.Express> {
+  if (!appPromise) {
+    appPromise = buildApp().catch((err) => {
+      appPromise = null; // let the next request retry instead of caching a failure
+      throw err;
+    });
+  }
+  return appPromise;
 }
