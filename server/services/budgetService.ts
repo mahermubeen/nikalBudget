@@ -3,7 +3,7 @@
 // Routes validate input and call one method here. Every method that writes more
 // than one row runs inside a single transaction, so card limits, statement
 // totals and item statuses always change together or not at all.
-import type { CardStatement, CreditCard, Expense, Income } from "@shared/schema";
+import type { CardStatement, CreditCard, Expense, Income, InsertCreditCard } from "@shared/schema";
 import { DatabaseStorage, storage as defaultStorage, today, type Money } from "../storage";
 import { computeTotals, sumAmounts } from "../budgetMath";
 import { nextMonthOf, prevMonthOf, statementDatesFor, type YearMonth } from "../dates";
@@ -87,6 +87,30 @@ export class BudgetService {
     statements.push(...(await this.storage.createCardStatements(missing.map((t) => emptyStatement(cardId, card, t)))));
 
     return statements.sort((a, b) => b.year - a.year || b.month - a.month);
+  }
+
+  /**
+   * Updates a card. If its statement day or day difference changed, its pending
+   * statements move to the new dates too (amounts and paid statements untouched),
+   * so card-bill due dates follow the card.
+   */
+  updateCard(userId: string, id: string, changes: Partial<InsertCreditCard>): Promise<void> {
+    return this.storage.transaction(async (s) => {
+      const before = await s.getCardById(userId, id);
+      if (!before) throw notFound("Card");
+      await s.updateCreditCard(userId, id, changes);
+
+      const card = { ...before, ...changes } as CreditCard;
+      if (card.statementDay === before.statementDay && card.dayDifference === before.dayDifference) return;
+
+      for (const statement of await s.getAllCardStatements(userId, id)) {
+        if (statement.status !== "pending") continue;
+        const dates = statementDatesFor(card, statement);
+        if (dates.statementDate !== statement.statementDate || dates.dueDate !== statement.dueDate) {
+          await s.updateCardStatement(userId, statement.id, dates);
+        }
+      }
+    });
   }
 
   // ---------------------------------------------------------------- incomes

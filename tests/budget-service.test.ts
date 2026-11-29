@@ -168,6 +168,27 @@ describe("editing a card", () => {
     expect(await cardLimit(id)).toBe("1500.00");
   });
 
+  it("moves pending statements to the card's new dates, leaving paid ones alone", async () => {
+    const id = await newCard("Redate Card"); // statement day 5, due 20 days later
+    const paid = await statementFor(id, 2036, 3);
+    await statementFor(id, 2036, 4);
+    await db
+      .update(schema.cardStatements)
+      .set({ status: "done", totalDue: "120.00" })
+      .where(eq(schema.cardStatements.id, paid.id));
+
+    const res = await me.patch(`/api/cards/${id}`).send({ ...card, nickname: "Redate Card", statementDay: 27, dueDay: 17, dayDifference: 20 });
+    expect(res.status).toBe(200);
+
+    expect(await statementFor(id, 2036, 4)).toMatchObject({ statementDate: "2036-04-27", dueDate: "2036-05-17", totalDue: "0.00" });
+    expect(await statementFor(id, 2036, 3)).toMatchObject({ statementDate: "2036-03-05", dueDate: "2036-03-25", totalDue: "120.00", status: "done" });
+  });
+
+  it("returns 404 when editing someone else's or a missing card", async () => {
+    const res = await me.patch("/api/cards/does-not-exist").send(card);
+    expect(res.status).toBe(404);
+  });
+
   it("explains a due date more than 60 days after the statement (regression: edit form sent 324)", async () => {
     const id = await newCard("Far Card");
     const res = await me.patch(`/api/cards/${id}`).send({ ...card, dayDifference: 324 });

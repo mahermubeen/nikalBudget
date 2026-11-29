@@ -1,7 +1,7 @@
 // Pure client helpers for showing and editing money and card dates.
 import { describe, it, expect } from "vitest";
 import { plainAmount, formatCurrency } from "../client/src/lib/currency";
-import { dueDateFrom, calculateDayDifference } from "../client/src/lib/dateUtils";
+import { dueDateFrom, calculateDayDifference, cardDatesForMonth } from "../client/src/lib/dateUtils";
 
 describe("plainAmount", () => {
   it.each([
@@ -32,5 +32,28 @@ describe("dueDateFrom", () => {
   it("round-trips with calculateDayDifference, so an unchanged card saves unchanged", () => {
     const statement = "2025-12-27";
     expect(calculateDayDifference(statement, dueDateFrom(statement, 20))).toBe(20);
+  });
+});
+
+describe("cardDatesForMonth (the card list shows this month's statement)", () => {
+  const jsBank = { firstStatementDate: "2026-11-27", statementDay: 27, dayDifference: 20 };
+
+  it.each([
+    [2026, 11, "2026-11-27", "2026-12-17"], // what the user entered
+    [2026, 12, "2026-12-27", "2027-01-16"],
+    [2027, 2, "2027-02-27", "2027-03-19"],
+    [2026, 10, "2026-10-27", "2026-11-16"], // same day each month, not a flat 30 days back
+  ])("%i-%i -> statement %s, due %s", (year, month, statementDate, dueDate) => {
+    expect(cardDatesForMonth(jsBank, year, month)).toEqual({ statementDate, dueDate });
+  });
+
+  it("clamps a day-31 statement to the end of a short month", () => {
+    const card = { firstStatementDate: "2026-01-31", statementDay: 31, dayDifference: 10 };
+    expect(cardDatesForMonth(card, 2027, 2)).toEqual({ statementDate: "2027-02-28", dueDate: "2027-03-10" });
+  });
+
+  it("uses statementDay for older cards without a first statement date", () => {
+    const card = { firstStatementDate: null, statementDay: 5, dayDifference: 20 };
+    expect(cardDatesForMonth(card, 2026, 11)).toEqual({ statementDate: "2026-11-05", dueDate: "2026-11-25" });
   });
 });

@@ -3,6 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus, CreditCard, Pencil, Trash2, GripVertical } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
+import { cardDatesForMonth } from "@/lib/dateUtils";
+import { format, parseISO } from "date-fns";
 import {
   DndContext,
   closestCenter,
@@ -208,56 +210,12 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
 }
 
 export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyCode = 'PKR', currentYear, currentMonth }: CardsListProps) {
-  // Calculate statement and due dates for a card based on billing cycle (memoized)
+  // This month's statement and its due date, e.g. "Statement: Nov 27 - Due: Dec 17".
   const calculateDates = useCallback((card: CreditCardItem) => {
     if (!currentYear || !currentMonth) return null;
-    if (!card.firstStatementDate || !card.billingCycleDays) {
-      // Fallback to old method if new fields not available
-      return null;
-    }
-
-    // Parse the first statement date
-    const firstStmtDate = new Date(card.firstStatementDate + 'T00:00:00');
-
-    // Define the target month's start and end
-    const targetMonthStart = new Date(currentYear, currentMonth - 1, 1);
-    const targetMonthEnd = new Date(currentYear, currentMonth, 0); // Last day of target month
-
-    const statementDate = new Date(firstStmtDate);
-    const dueDate = new Date(firstStmtDate);
-    dueDate.setDate(dueDate.getDate() + card.dayDifference);
-
-    // Keep adding cycles until we find a statement whose DUE DATE falls in the target month
-    const maxIterations = 1000; // Safety limit
-    let iteration = 0;
-
-    while (iteration < maxIterations) {
-      // Check if the due date falls within the target month
-      if (dueDate >= targetMonthStart && dueDate <= targetMonthEnd) {
-        // Found the statement with due date in target month
-        break;
-      }
-
-      // If we've gone past the target month, we went too far
-      if (dueDate > targetMonthEnd) {
-        // Go back one cycle
-        statementDate.setDate(statementDate.getDate() - card.billingCycleDays);
-        dueDate.setDate(dueDate.getDate() - card.billingCycleDays);
-        break;
-      }
-
-      // Move to next billing cycle
-      statementDate.setDate(statementDate.getDate() + card.billingCycleDays);
-      dueDate.setDate(dueDate.getDate() + card.billingCycleDays);
-      iteration++;
-    }
-
-    // Format dates with month names
-    const formatOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-    const statementFormatted = statementDate.toLocaleDateString('en-US', formatOptions);
-    const dueFormatted = dueDate.toLocaleDateString('en-US', formatOptions);
-
-    return `Statement: ${statementFormatted} - Due: ${dueFormatted}`;
+    const { statementDate, dueDate } = cardDatesForMonth(card, currentYear, currentMonth);
+    const fmt = (iso: string) => format(parseISO(iso), 'MMM d');
+    return `Statement: ${fmt(statementDate)} - Due: ${fmt(dueDate)}`;
   }, [currentYear, currentMonth]);
 
   // Hooks must be called at the top level, not inside useMemo

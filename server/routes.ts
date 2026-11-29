@@ -113,8 +113,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", idParam),
     validate("body", cardBody),
     asyncRoute(async (req, res) => {
-      const ok = await storage.updateCreditCard(getUserId(req), req.params.id, req.body);
-      if (!ok) return notFound(res, "Card");
+      await budgetService.updateCard(getUserId(req), req.params.id, req.body);
       res.json({ message: "Credit card updated successfully" });
     }),
   );

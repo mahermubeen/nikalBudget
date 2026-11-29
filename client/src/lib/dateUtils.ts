@@ -54,6 +54,22 @@ export function dueDateFrom(statementDate: string, dayDifference: number): strin
   return format(addDays(parseISO(statementDate), dayDifference), 'yyyy-MM-dd');
 }
 
+/**
+ * The card's statement in the given month and its due date (YYYY-MM-DD).
+ * Cards bill on the same day each month (clamped to short months), and the
+ * due date is `dayDifference` days later. Same rule as the server's
+ * statementDatesFor (server/dates.ts).
+ */
+export function cardDatesForMonth(
+  card: { firstStatementDate?: string | null; statementDay: number; dayDifference: number },
+  year: number,
+  month: number,
+): { statementDate: string; dueDate: string } {
+  const day = card.firstStatementDate ? parseISO(card.firstStatementDate).getDate() : card.statementDay;
+  const statementDate = createDateString(year, month, day);
+  return { statementDate, dueDate: dueDateFrom(statementDate, card.dayDifference) };
+}
+
 // Get day of month from date string
 export function getDayOfMonth(dateString: string): number {
   return parseISO(dateString).getDate();
