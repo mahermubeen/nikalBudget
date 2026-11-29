@@ -70,13 +70,14 @@ export default function Settings() {
   // Update profile mutation
   const updateProfile = useMutation({
     mutationFn: async (data: { firstName: string; lastName: string; email: string; phoneNumber: string }) => {
-      await apiRequest('PATCH', '/api/settings/profile', data);
+      const res = await apiRequest('PATCH', '/api/settings/profile', data);
+      return (await res.json()) as { message: string; emailChangePending?: boolean };
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       toast({
-        title: "Profile Updated",
-        description: "Your profile has been updated successfully.",
+        title: result?.emailChangePending ? "Confirm your new email" : "Profile Updated",
+        description: result?.message || "Your profile has been updated successfully.",
       });
     },
     onError: (error: Error) => {
@@ -217,10 +218,10 @@ export default function Settings() {
       return;
     }
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       toast({
         title: "Validation Error",
-        description: "New password must be at least 6 characters long",
+        description: "New password must be at least 8 characters long",
         variant: "destructive",
       });
       return;

@@ -34,10 +34,10 @@ export default function Signup() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast({
         title: "Password too short",
-        description: "Password must be at least 6 characters long",
+        description: "Password must be at least 8 characters long",
         variant: "destructive",
       });
       return;
@@ -69,10 +69,13 @@ export default function Signup() {
         description: data.message || "Account created successfully",
       });
 
-      // Invalidate auth query to refetch user data
-      await queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      // When the email must be verified first there is no session yet: go to login.
+      if (data.emailConfirmationRequired) {
+        setTimeout(() => navigate("/login"), 1500);
+        return;
+      }
 
-      // Navigate to home page
+      await queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       setTimeout(() => navigate("/"), 1000);
     } catch (error) {
       toast({

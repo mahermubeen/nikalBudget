@@ -59,10 +59,10 @@ export default function ResetPassword() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast({
         title: "Password too short",
-        description: "Password must be at least 6 characters long",
+        description: "Password must be at least 8 characters long",
         variant: "destructive",
       });
       return;
@@ -224,7 +224,7 @@ export default function ResetPassword() {
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Password must be at least 6 characters long.
+                  Password must be at least 8 characters long.
                 </p>
               </CardContent>
               <CardFooter className="flex flex-col space-y-4">
