@@ -128,8 +128,16 @@ describe("card bill payment", () => {
     const res = await me.patch(`/api/expenses/${bill.body.expense.id}/status`).send({ status: "done" });
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ shortfall: "75.50", currentBalance: "0.00", requiredAmount: "75.50" });
-    expect(res.body.message).toContain("PKR 75.50");
+    expect(res.body.message).toContain("You need PKR 75.5 more"); // plain amount, no trailing zero
     expect(await cardLimit(cardId)).toBe("1000.00");
+  });
+
+  it("shows whole amounts without decimals", async () => {
+    const cardId = await newCard("Whole Card");
+    const statement = await statementFor(cardId, 2032, 6);
+    const bill = await me.post("/api/budgets/2032/6/expenses").send({ label: "Bill", amount: "100", statementId: statement.id });
+    const res = await me.patch(`/api/expenses/${bill.body.expense.id}/status`).send({ status: "done" });
+    expect(res.body.message).toContain("You need PKR 100 more");
   });
 
   it("rolls back every write when a later step fails", async () => {
@@ -147,6 +155,24 @@ describe("card bill payment", () => {
 
     expect(await cardLimit(cardId)).toBe("1000.00");
     expect(await statementFor(cardId, 2032, 7)).toMatchObject({ totalDue: "200.00", status: "pending" });
+  });
+});
+
+describe("editing a card", () => {
+  const card = { nickname: "Edit Card", statementDay: 27, dueDay: 16, dayDifference: 20, totalLimit: "250000", availableLimit: "600" };
+
+  it("updates the available limit", async () => {
+    const id = await newCard("Edit Card", "600");
+    const res = await me.patch(`/api/cards/${id}`).send({ ...card, availableLimit: "1500" });
+    expect(res.status).toBe(200);
+    expect(await cardLimit(id)).toBe("1500.00");
+  });
+
+  it("explains a due date more than 60 days after the statement (regression: edit form sent 324)", async () => {
+    const id = await newCard("Far Card");
+    const res = await me.patch(`/api/cards/${id}`).send({ ...card, dayDifference: 324 });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Due date must be within 60 days after the statement date (dayDifference)");
   });
 });
 

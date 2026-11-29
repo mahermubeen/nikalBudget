@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
-import { parseAmount } from "@/lib/currency";
+import { parseAmount, plainAmount } from "@/lib/currency";
 import type { Expense, CreditCard, Loan } from "@shared/schema";
 
 interface CardStatement {
@@ -103,7 +103,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
   useEffect(() => {
     if (open && initialData) {
       setLabel(initialData.label);
-      setAmount(initialData.amount);
+      setAmount(plainAmount(initialData.amount));
       setRecurring(initialData.recurring);
       setSelectedCardId(undefined); // Card expenses can't be edited to link to cards
       setSelectedLoanId(undefined);
@@ -227,7 +227,7 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
                     const loan = loans.find(l => l.id === value);
                     if (loan) {
                       setLabel(loan.name);
-                      setAmount(loan.installmentAmount);
+                      setAmount(plainAmount(loan.installmentAmount));
                       setRecurring(true);
                     }
                   }

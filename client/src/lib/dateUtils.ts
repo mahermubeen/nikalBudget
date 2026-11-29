@@ -1,4 +1,4 @@
-import { format, addMonths, getDaysInMonth, setDate, differenceInDays, parseISO } from 'date-fns';
+import { format, addMonths, addDays, getDaysInMonth, setDate, differenceInDays, parseISO } from 'date-fns';
 
 export function formatDate(dateString: string | Date): string {
   const date = typeof dateString === 'string' ? parseISO(dateString) : dateString;
@@ -47,6 +47,11 @@ export function calculateDayDifference(statementDate: string, dueDate: string): 
   const statement = parseISO(statementDate);
   const due = parseISO(dueDate);
   return differenceInDays(due, statement);
+}
+
+/** The due date that is `dayDifference` days after a statement date (YYYY-MM-DD in and out). */
+export function dueDateFrom(statementDate: string, dayDifference: number): string {
+  return format(addDays(parseISO(statementDate), dayDifference), 'yyyy-MM-dd');
 }
 
 // Get day of month from date string

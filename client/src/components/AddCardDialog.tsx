@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
-import { calculateDayDifference, getDayOfMonth } from "@/lib/dateUtils";
+import { calculateDayDifference, dueDateFrom, getDayOfMonth } from "@/lib/dateUtils";
+import { plainAmount } from "@/lib/currency";
 import type { CreditCard } from "@shared/schema";
 
 interface AddCardDialogProps {
@@ -54,21 +55,18 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
       setNickname(initialData.nickname);
       setIssuer(initialData.issuer || "");
       setLast4(initialData.last4 || "");
-      setTotalLimit(initialData.totalLimit || "");
-      setAvailableLimit(initialData.availableLimit || "");
+      setTotalLimit(plainAmount(initialData.totalLimit));
+      setAvailableLimit(plainAmount(initialData.availableLimit));
       setBillingCycleDays(String(initialData.billingCycleDays || 30));
-      // Use firstStatementDate if available, otherwise fallback to statementDay
-      if (initialData.firstStatementDate) {
-        setStatementDate(initialData.firstStatementDate);
-      } else {
-        const year = new Date().getFullYear();
-        const month = new Date().getMonth() + 1;
-        setStatementDate(`${year}-${String(month).padStart(2, '0')}-${String(initialData.statementDay).padStart(2, '0')}`);
-      }
-      // Calculate due date
-      const year = new Date().getFullYear();
-      const month = new Date().getMonth() + 1;
-      setDueDate(`${year}-${String(month).padStart(2, '0')}-${String(initialData.dueDay).padStart(2, '0')}`);
+      // Use firstStatementDate if available, otherwise this month's statement day
+      const now = new Date();
+      const statement =
+        initialData.firstStatementDate ||
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(initialData.statementDay).padStart(2, '0')}`;
+      setStatementDate(statement);
+      // The due date follows that statement by the card's day difference (not today's
+      // month: that produced gaps of hundreds of days and a rejected update).
+      setDueDate(dueDateFrom(statement, initialData.dayDifference));
     } else if (open && !initialData) {
       // Reset form when adding new
       setNickname("");

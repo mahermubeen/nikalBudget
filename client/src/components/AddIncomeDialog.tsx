@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2 } from "lucide-react";
-import { parseAmount } from "@/lib/currency";
+import { parseAmount, plainAmount } from "@/lib/currency";
 import type { Income } from "@shared/schema";
 
 interface AddIncomeDialogProps {
@@ -26,7 +26,7 @@ export function AddIncomeDialog({ open, onOpenChange, onAdd, onUpdate, initialDa
   useEffect(() => {
     if (open && initialData) {
       setSource(initialData.source);
-      setAmount(initialData.amount);
+      setAmount(plainAmount(initialData.amount));
       setRecurring(initialData.recurring);
     } else if (open && !initialData) {
       // Reset form when adding new

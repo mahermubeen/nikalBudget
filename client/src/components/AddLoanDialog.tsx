@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
-import { parseAmount } from "@/lib/currency";
+import { parseAmount, plainAmount } from "@/lib/currency";
 import type { Loan } from "@shared/schema";
 
 interface AddLoanDialogProps {
@@ -33,7 +33,7 @@ export function AddLoanDialog({ open, onOpenChange, onAdd, onUpdate, initialData
   useEffect(() => {
     if (open && initialData) {
       setName(initialData.name);
-      setInstallmentAmount(initialData.installmentAmount);
+      setInstallmentAmount(plainAmount(initialData.installmentAmount));
       setNextDueDate(initialData.nextDueDate);
     } else if (open && !initialData) {
       // Reset form when adding new

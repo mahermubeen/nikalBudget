@@ -30,6 +30,8 @@ const negate = (amount: Money): Money => (amount.startsWith("-") ? amount.slice(
 /** Exact sum of 2-decimal amounts, via integer cents. */
 const toCents = (amount: number) => Math.round(amount * 100);
 const fromCents = (cents: number): Money => (cents / 100).toFixed(2);
+/** For messages people read: no trailing zeros ("75.50" -> "75.5", "100.00" -> "100"). */
+const plain = (cents: number) => String(cents / 100);
 
 const emptyStatement = (cardId: string, card: CreditCard, ym: YearMonth) => ({
   cardId,
@@ -221,7 +223,7 @@ export class BudgetService {
     const currency = user?.currencyCode || "PKR";
     throw new ServiceError(
       400,
-      `Insufficient balance to pay this card bill. You need ${currency} ${shortfall} more. Please do a cash-out from another card or add income from a friend/relative first.`,
+      `Insufficient balance to pay this card bill. You need ${currency} ${plain(billAmount - currentBalance)} more. Please do a cash-out from another card or add income from a friend/relative first.`,
       { shortfall, currentBalance: fromCents(currentBalance), requiredAmount: fromCents(billAmount) },
     );
   }
