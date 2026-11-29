@@ -45,7 +45,7 @@ flowchart LR
 
 ## Data model and access control
 
-`users` 1─* `credit_cards` 1─* `card_statements`; `users` 1─* `loans`; `users` 1─* `budgets` (one per year/month) 1─* `incomes`, `expenses`. An expense is `REGULAR`, `CARD_BILL` (linked to a statement) or `LOAN` (linked to a loan). Money is `numeric(12,2)`. Deletes cascade from the user.
+`users` 1─* `credit_cards` 1─* `card_statements`; `users` 1─* `loans` (a bank loan or a person the user owes: optional total, paid so far, optional installment); `users` 1─* `receivables` ("To Receive": money lent out, with the amount returned so far); `users` 1─* `budgets` (one per year/month) 1─* `incomes`, `expenses`. An expense is `REGULAR`, `CARD_BILL` (linked to a statement) or `LOAN` (linked to a loan; marking it paid adds its amount to the loan's `paid_amount`). Recording money received on a receivable can also add it as income to that month. Money is `numeric(12,2)`. Deletes cascade from the user.
 
 `budgets (user_id, year, month)` and `card_statements (card_id, year, month)` are unique, and on-demand creation uses `INSERT … ON CONFLICT DO NOTHING`, so concurrent requests cannot create duplicates. Every operation that writes more than one row (paying a card bill, cash-out and its reset, next month) runs in one transaction, and balance changes are applied in SQL (`available_limit = available_limit + $delta`), so concurrent clicks cannot lose an update and `numeric` keeps exact cents.
 

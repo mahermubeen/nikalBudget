@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
-import { parseAmount, plainAmount } from "@/lib/currency";
+import { formatCurrency, parseAmount, plainAmount } from "@/lib/currency";
+import { debtProgress, nextLoanPayment } from "@/lib/debt";
 import type { Expense, CreditCard, Loan } from "@shared/schema";
 
 interface CardStatement {
@@ -28,12 +29,13 @@ interface AddExpenseDialogProps {
   isPending?: boolean;
   cards?: CreditCard[];
   loans?: Loan[];
+  currencyCode?: string;
   userId?: string;
   currentYear?: number;
   currentMonth?: number;
 }
 
-export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialData, isPending, cards = [], loans = [], currentYear, currentMonth }: AddExpenseDialogProps) {
+export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialData, isPending, cards = [], loans = [], currentYear, currentMonth, currencyCode = 'PKR' }: AddExpenseDialogProps) {
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [recurring, setRecurring] = useState(false);
@@ -223,12 +225,12 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
                 <Select value={selectedLoanId || "none"} onValueChange={(value) => {
                   setSelectedLoanId(value === "none" ? undefined : value);
                   if (value !== "none") {
-                    // Auto-fill amount and label from loan
+                    // Auto-fill from the loan: the installment, or what's left if paid in one go.
                     const loan = loans.find(l => l.id === value);
                     if (loan) {
                       setLabel(loan.name);
-                      setAmount(plainAmount(loan.installmentAmount));
-                      setRecurring(true);
+                      setAmount(plainAmount(nextLoanPayment(loan)));
+                      setRecurring(Boolean(loan.installmentAmount)); // installments repeat monthly
                     }
                   }
                 }}>
@@ -237,15 +239,15 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None (Regular Expense)</SelectItem>
-                    {loans.map((loan) => (
+                    {loans.filter((loan) => !debtProgress(loan.totalAmount, loan.paidAmount)?.isSettled).map((loan) => (
                       <SelectItem key={loan.id} value={loan.id}>
-                        {loan.name} ({parseAmount(loan.installmentAmount)})
+                        {loan.name} ({formatCurrency(nextLoanPayment(loan), currencyCode)})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Select a loan if this expense is a loan installment
+                  Paying a loan here counts towards it once you mark the expense paid
                 </p>
               </div>
             )}

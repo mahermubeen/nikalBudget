@@ -57,11 +57,66 @@ export const cardBody = z.object({
   availableLimit: optionalMoney,
 });
 
-export const loanBody = z.object({
-  name: name(100),
-  installmentAmount: money,
-  nextDueDate: isoDate,
-});
+const optionalDate = z.preprocess((v) => (v === "" || v === null ? undefined : v), isoDate.optional());
+
+/**
+ * A loan the user owes: a bank installment loan or a person. Total and installment
+ * are each optional, but one is required; no installment means it's paid in one go.
+ * Empty optional fields become null, so clearing a field in the edit form clears it.
+ */
+export const loanBody = z
+  .object({
+    loanType: z.enum(["BANK", "PERSON"]).default("BANK"),
+    name: name(100),
+    totalAmount: optionalMoney,
+    paidAmount: optionalMoney,
+    installmentAmount: optionalMoney,
+    nextDueDate: optionalDate,
+  })
+  .refine((v) => v.totalAmount !== undefined || v.installmentAmount !== undefined, {
+    message: "Enter the total loan or the installment amount",
+    path: ["totalAmount"],
+  })
+  .refine((v) => v.totalAmount === undefined || v.paidAmount === undefined || Number(v.paidAmount) <= Number(v.totalAmount), {
+    message: "Already paid can't be more than the total loan",
+    path: ["paidAmount"],
+  })
+  .refine((v) => v.installmentAmount === undefined || Number(v.installmentAmount) > 0, {
+    message: "Installment must be more than 0",
+    path: ["installmentAmount"],
+  })
+  .transform((v) => ({
+    ...v,
+    totalAmount: v.totalAmount ?? null,
+    paidAmount: v.paidAmount ?? "0.00",
+    installmentAmount: v.installmentAmount ?? null,
+    nextDueDate: v.nextDueDate ?? null,
+  }));
+
+/** Money someone owes the user ("To Receive"). */
+export const receivableBody = z
+  .object({
+    name: name(100),
+    totalAmount: money,
+    receivedAmount: optionalMoney,
+    promisedDate: optionalDate,
+  })
+  .refine((v) => Number(v.totalAmount) > 0, { message: "Amount must be more than 0", path: ["totalAmount"] })
+  .refine((v) => v.receivedAmount === undefined || Number(v.receivedAmount) <= Number(v.totalAmount), {
+    message: "Returned amount can't be more than the total",
+    path: ["receivedAmount"],
+  })
+  .transform((v) => ({ ...v, receivedAmount: v.receivedAmount ?? "0.00", promisedDate: v.promisedDate ?? null }));
+
+/** Recording money received back; optionally also as income in the given month. */
+export const receivePaymentBody = z
+  .object({
+    amount: money,
+    addAsIncome: z.boolean().default(true),
+    year: z.coerce.number().int().min(2000).max(2100),
+    month: z.coerce.number().int().min(1).max(12),
+  })
+  .refine((v) => Number(v.amount) > 0, { message: "Amount must be more than 0", path: ["amount"] });
 
 export const incomeBody = z.object({
   source: name(200),

@@ -266,3 +266,108 @@ describe("recurring items and next month", () => {
     expect(await budgetRows(2035, 4)).toHaveLength(0); // months that don't exist are not created
   });
 });
+
+describe("loans the user owes", () => {
+  async function loan(body: Record<string, unknown>) {
+    const res = await me.post("/api/loans").send(body);
+    expect(res.status).toBe(200);
+    return res.body.loan;
+  }
+  async function loanById(id: string) {
+    const res = await me.get("/api/loans");
+    return res.body.loans.find((l: any) => l.id === id);
+  }
+
+  it("a person loan with no installment: paying through an expense counts towards it", async () => {
+    const chand = await loan({ loanType: "PERSON", name: "chand bhai", totalAmount: "100000", paidAmount: "20000" });
+    expect(chand).toMatchObject({ loanType: "PERSON", totalAmount: "100000.00", paidAmount: "20000.00", installmentAmount: null, nextDueDate: null });
+
+    const exp = await me.post("/api/budgets/2037/1/expenses").send({ label: "chand bhai", amount: "80000", linkedLoanId: chand.id });
+    expect(exp.body.expense.kind).toBe("LOAN");
+    await addPaidIncome(2037, 1, "80000");
+
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "done" });
+    expect((await loanById(chand.id)).paidAmount).toBe("100000.00");
+
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "pending" });
+    expect((await loanById(chand.id)).paidAmount).toBe("20000.00");
+
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "done" });
+    await me.patch(`/api/expenses/${exp.body.expense.id}`).send({ label: "chand bhai", amount: "50000" });
+    expect((await loanById(chand.id)).paidAmount).toBe("70000.00"); // edit moves the paid total by the difference
+
+    await me.delete(`/api/expenses/${exp.body.expense.id}`);
+    expect((await loanById(chand.id)).paidAmount).toBe("20000.00");
+  });
+
+  it("older installment-only loans still work", async () => {
+    const car = await loan({ name: "Car", installmentAmount: "300", nextDueDate: "2037-02-10" });
+    expect(car).toMatchObject({ loanType: "BANK", installmentAmount: "300.00", totalAmount: null, paidAmount: "0.00" });
+  });
+
+  it.each([
+    ["neither total nor installment", { name: "x" }, "Enter the total loan or the installment amount (totalAmount)"],
+    ["paid more than total", { name: "x", totalAmount: "100", paidAmount: "150" }, "Already paid can't be more than the total loan (paidAmount)"],
+    ["zero installment", { name: "x", installmentAmount: "0" }, "Installment must be more than 0 (installmentAmount)"],
+  ])("rejects %s", async (_name, body, message) => {
+    const res = await me.post("/api/loans").send(body);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(message);
+  });
+
+  it("clearing the installment in the edit form clears it", async () => {
+    const l = await loan({ name: "Clear me", totalAmount: "500", installmentAmount: "100" });
+    await me.patch(`/api/loans/${l.id}`).send({ name: "Clear me", totalAmount: "500", installmentAmount: "" });
+    expect((await loanById(l.id)).installmentAmount).toBeNull();
+  });
+});
+
+describe("to receive", () => {
+  async function entry(body: Record<string, unknown>) {
+    const res = await me.post("/api/receivables").send(body);
+    expect(res.status).toBe(200);
+    return res.body.receivable;
+  }
+
+  it("records a payback and adds it as income in that month", async () => {
+    const ali = await entry({ name: "Ali", totalAmount: "50000", promisedDate: "2037-03-01" });
+    expect(ali).toMatchObject({ receivedAmount: "0.00", promisedDate: "2037-03-01" });
+
+    const res = await me.post(`/api/receivables/${ali.id}/payments`).send({ amount: "20000", year: 2037, month: 3 });
+    expect(res.status).toBe(200);
+    expect(res.body.receivable.receivedAmount).toBe("20000.00");
+
+    const month = await me.get("/api/budgets/2037/3");
+    expect(month.body.incomes).toEqual([expect.objectContaining({ source: "Received – Ali", status: "done" })]);
+    expect(Number(month.body.incomes[0].amount)).toBe(20000); // relation rows come back via JSON aggregation
+
+    const tooMuch = await me.post(`/api/receivables/${ali.id}/payments`).send({ amount: "40000", year: 2037, month: 3 });
+    expect(tooMuch.status).toBe(400);
+    expect(tooMuch.body).toMatchObject({ message: "Only 30000 is left to receive from Ali", remaining: "30000.00" });
+  });
+
+  it("can record a payback without touching the budget", async () => {
+    const sara = await entry({ name: "Sara", totalAmount: "1000" });
+    await me.post(`/api/receivables/${sara.id}/payments`).send({ amount: "1000", addAsIncome: false, year: 2037, month: 4 });
+    expect((await me.get("/api/budgets/2037/4")).body.exists).toBe(false);
+    const list = await me.get("/api/receivables");
+    expect(list.body.receivables.find((r: any) => r.id === sara.id).receivedAmount).toBe("1000.00");
+  });
+
+  it("validates amounts", async () => {
+    expect((await me.post("/api/receivables").send({ name: "x", totalAmount: "0" })).status).toBe(400);
+    const res = await me.post("/api/receivables").send({ name: "x", totalAmount: "10", receivedAmount: "20" });
+    expect(res.body.message).toBe("Returned amount can't be more than the total (receivedAmount)");
+  });
+
+  it("edits, reorders and deletes", async () => {
+    const a = await entry({ name: "A", totalAmount: "10" });
+    const b = await entry({ name: "B", totalAmount: "20" });
+    expect((await me.patch(`/api/receivables/${a.id}`).send({ name: "A2", totalAmount: "15", receivedAmount: "5" })).status).toBe(200);
+    await me.post("/api/receivables/reorder").send({ items: [{ id: b.id, displayOrder: 0 }, { id: a.id, displayOrder: 1 }] });
+    const list = (await me.get("/api/receivables")).body.receivables.filter((r: any) => [a.id, b.id].includes(r.id));
+    expect(list.map((r: any) => r.name)).toEqual(["B", "A2"]);
+    expect((await me.delete(`/api/receivables/${a.id}`)).status).toBe(200);
+    expect((await me.delete(`/api/receivables/${a.id}`)).status).toBe(404);
+  });
+});
