@@ -128,7 +128,6 @@ export default function Home() {
     retry: false, // Don't retry if next month doesn't exist
   });
 
-  const budget = budgetData?.budget;
   const incomes = budgetData?.incomes || [];
   const expenses = budgetData?.expenses || [];
   const totals = budgetData?.totals || {
@@ -155,14 +154,11 @@ export default function Home() {
   const need = totals.need;
 
   // Determine what type of expense the "need" is for
-  // This matches the backend logic in routes.ts lines 572-589
+  // Mirrors computeTotals() in server/routes.ts
   const pendingCardBills = expenses
     .filter(exp => exp.kind === 'CARD_BILL' && exp.status === 'pending')
     .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
 
-  const pendingNonCardExpenses = expenses
-    .filter(exp => exp.kind !== 'CARD_BILL' && exp.status === 'pending')
-    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
 
   // Determine if need is for card bills or non-card expenses
   const needIsForCards = pendingCardBills > 0 && balance < pendingCardBills;

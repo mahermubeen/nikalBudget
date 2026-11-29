@@ -33,7 +33,7 @@ interface AddExpenseDialogProps {
   currentMonth?: number;
 }
 
-export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialData, isPending, cards = [], loans = [], userId, currentYear, currentMonth }: AddExpenseDialogProps) {
+export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialData, isPending, cards = [], loans = [], currentYear, currentMonth }: AddExpenseDialogProps) {
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [recurring, setRecurring] = useState(false);

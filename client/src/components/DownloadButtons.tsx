@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 
 export function DownloadButtons() {
-  const { isInstallable, isInstalled, promptInstall, platform, isIOSSafari } = usePWAInstall();
+  const { isInstallable, isInstalled, promptInstall, platform } = usePWAInstall();
   const [showInstructions, setShowInstructions] = useState(false);
   const [instructionPlatform, setInstructionPlatform] = useState<string>('');
 

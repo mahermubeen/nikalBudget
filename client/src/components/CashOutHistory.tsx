@@ -21,7 +21,6 @@ interface CashOutHistoryProps {
 export function CashOutHistory({
   open,
   onOpenChange,
-  balanceUsed,
   currencyCode,
   onReset,
   isPending,

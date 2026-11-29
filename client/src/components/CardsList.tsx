@@ -1,10 +1,8 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus, CreditCard, Pencil, Trash2, GripVertical } from "lucide-react";
-import { formatDate } from "@/lib/dateUtils";
 import { formatCurrency } from "@/lib/currency";
-import type { CreditCard as CreditCardType } from "@shared/schema";
 import {
   DndContext,
   closestCenter,
@@ -225,12 +223,12 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
     const targetMonthStart = new Date(currentYear, currentMonth - 1, 1);
     const targetMonthEnd = new Date(currentYear, currentMonth, 0); // Last day of target month
 
-    let statementDate = new Date(firstStmtDate);
-    let dueDate = new Date(firstStmtDate);
+    const statementDate = new Date(firstStmtDate);
+    const dueDate = new Date(firstStmtDate);
     dueDate.setDate(dueDate.getDate() + card.dayDifference);
 
     // Keep adding cycles until we find a statement whose DUE DATE falls in the target month
-    let maxIterations = 1000; // Safety limit
+    const maxIterations = 1000; // Safety limit
     let iteration = 0;
 
     while (iteration < maxIterations) {

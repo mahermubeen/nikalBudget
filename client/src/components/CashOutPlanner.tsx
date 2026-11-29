@@ -32,7 +32,6 @@ export function CashOutPlanner({
   onOpenChange,
   cards,
   need,
-  maxBalance,
   currencyCode,
   onApply,
   isPending
