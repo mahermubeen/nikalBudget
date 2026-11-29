@@ -5,13 +5,22 @@ import express, { type Request, type Response, type NextFunction } from "express
 import compression from "compression";
 import { registerRoutes } from "./routes";
 import { ServiceError } from "./services/budgetService";
-import { SAFE_METHODS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
+import { SAFE_METHODS, SECURITY_HEADERS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
 
 let appPromise: Promise<express.Express> | null = null;
 
 async function buildApp(): Promise<express.Express> {
   const app = express();
   app.disable("x-powered-by");
+
+  // The CSP is left off in development: Vite's dev server injects inline scripts for hot reload.
+  const headers = Object.entries(SECURITY_HEADERS).filter(
+    ([name]) => process.env.NODE_ENV === "production" || name !== "Content-Security-Policy",
+  );
+  app.use((_req, res, next) => {
+    for (const [name, value] of headers) res.setHeader(name, value);
+    next();
+  });
 
   app.use(compression({ threshold: 1024 }));
   app.use(express.json({ limit: "100kb" }));

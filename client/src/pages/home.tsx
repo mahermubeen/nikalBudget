@@ -16,11 +16,11 @@ import { CashOutPlanner } from "@/components/CashOutPlanner";
 import { CashOutHistory } from "@/components/CashOutHistory";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatCurrency } from "@/lib/currency";
 import { Loader2, TrendingDown, Wallet, CreditCard, Calculator, ArrowRight } from "lucide-react";
-import { isUnauthorizedError } from "@/lib/authUtils";
+import { useApiMutation, toggleStatusIn, removeFrom, reorderIn } from "@/hooks/useApiMutation";
 import type { Budget, Income, Expense, CreditCard as Card, Loan } from "@shared/schema";
 
 // Extended Expense type with dueDate field added by backend
@@ -95,7 +95,7 @@ export default function Home() {
   const currencyCode = user?.currencyCode || 'PKR';
 
   // Fetch budget data for current month
-  const { data: budgetData, isLoading: budgetLoading, isFetching: budgetFetching } = useQuery<BudgetData>({
+  const { data: budgetData, isLoading: budgetLoading } = useQuery<BudgetData>({
     queryKey: ['/api/budgets', year, month],
     enabled: !!user,
   });
@@ -129,6 +129,14 @@ export default function Home() {
     enabled: !!user,
     retry: false, // Don't retry if next month doesn't exist
   });
+
+  // Warm the cache for the previous month so switching back is instant
+  // (next month is already fetched above for the "Create next month" check).
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
+  useEffect(() => {
+    if (user) queryClient.prefetchQuery({ queryKey: ['/api/budgets', prevYear, prevMonth] });
+  }, [user, prevYear, prevMonth]);
 
   const incomes = budgetData?.incomes || [];
   const expenses = budgetData?.expenses || [];
@@ -195,596 +203,189 @@ export default function Home() {
     setMonth(newMonth);
   };
 
-  // Add income mutation
-  const addIncome = useMutation({
-    mutationFn: async (data: { source: string; amount: string; recurring: boolean }) => {
-      await apiRequest('POST', `/api/budgets/${year}/${month}/incomes`, data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      setShowAddIncome(false);
-      toast({ title: "Income added successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to add income", variant: "destructive" });
-    },
+  // ------------------------------------------------------------------ mutations
+  // Status toggles, deletes and reorders update the cache first (instant UI) and
+  // roll back if the server refuses; the affected queries are then refetched for
+  // server-computed totals and card limits.
+  const budgetKey = ['/api/budgets', year, month] as const;
+  const cardsKey = ['/api/cards', year, month] as const;
+  const loansKey = ['/api/loans'] as const;
+  const order = (items: { id: string }[]) => ({ items: items.map((item, index) => ({ id: item.id, displayOrder: index })) });
+
+  const addIncome = useApiMutation<{ source: string; amount: string; recurring: boolean }>({
+    request: (data) => apiRequest('POST', `/api/budgets/${year}/${month}/incomes`, data),
+    invalidate: [budgetKey],
+    onSuccess: () => setShowAddIncome(false),
+    successToast: "Income added successfully",
+    errorMessage: "Failed to add income",
   });
 
-  // ... (rest of mutations) ...
-
-  // Find where the JSX starts for the banner to replace logic there too
-  // Wait, I can't replace everything in one go easily if it's too far apart.
-  // I will just add the calculation first.
-
-  /* Retrying with smaller chunks */
-  /* Actually, let's just insert the calculation first. */
-
-  // Add expense mutation
-  const addExpense = useMutation({
-    mutationFn: async (data: { label: string; amount: string; recurring: boolean; statementId?: string; linkedLoanId?: string }) => {
-      await apiRequest('POST', `/api/budgets/${year}/${month}/expenses`, data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] }); // Refresh cards to update available limit
-      setShowAddExpense(false);
-      toast({ title: "Expense added successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to add expense", variant: "destructive" });
-    },
+  const addExpense = useApiMutation<{ label: string; amount: string; recurring: boolean; statementId?: string; linkedLoanId?: string }>({
+    request: (data) => apiRequest('POST', `/api/budgets/${year}/${month}/expenses`, data),
+    invalidate: [budgetKey, cardsKey],
+    onSuccess: () => setShowAddExpense(false),
+    successToast: "Expense added successfully",
+    errorMessage: "Failed to add expense",
   });
 
-  // Add card mutation
-  const addCard = useMutation({
-    mutationFn: async (data: any) => {
-      await apiRequest('POST', '/api/cards', data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
-      setShowAddCard(false);
-      toast({ title: "Credit card added successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to add card", variant: "destructive" });
-    },
+  const addCard = useApiMutation<any>({
+    request: (data) => apiRequest('POST', '/api/cards', data),
+    invalidate: [cardsKey],
+    onSuccess: () => setShowAddCard(false),
+    successToast: "Credit card added successfully",
+    errorMessage: "Failed to add card",
   });
 
-  // Add loan mutation
-  const addLoan = useMutation({
-    mutationFn: async (data: any) => {
-      await apiRequest('POST', '/api/loans', data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/loans'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      setShowAddLoan(false);
-      toast({ title: "Loan added successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to add loan", variant: "destructive" });
-    },
+  const addLoan = useApiMutation<any>({
+    request: (data) => apiRequest('POST', '/api/loans', data),
+    invalidate: [loansKey, budgetKey],
+    onSuccess: () => setShowAddLoan(false),
+    successToast: "Loan added successfully",
+    errorMessage: "Failed to add loan",
   });
 
-  // Toggle income status mutation
-  const toggleIncomeStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const newStatus = status === 'done' ? 'pending' : 'done';
-      await apiRequest('PATCH', `/api/incomes/${id}/status`, { status: newStatus });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to update status", variant: "destructive" });
-    },
+  const toggleIncomeStatus = useApiMutation<{ id: string; status: string }>({
+    request: ({ id, status }) => apiRequest('PATCH', `/api/incomes/${id}/status`, { status: status === 'done' ? 'pending' : 'done' }),
+    optimistic: { key: budgetKey, update: toggleStatusIn('incomes') },
+    invalidate: [budgetKey, cardsKey],
+    errorMessage: "Failed to update status",
   });
 
-  // Update income mutation
-  const updateIncome = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: { source: string; amount: string; recurring: boolean } }) => {
-      await apiRequest('PATCH', `/api/incomes/${id}`, data);
-    },
+  const updateIncome = useApiMutation<{ id: string; data: { source: string; amount: string; recurring: boolean } }>({
+    request: ({ id, data }) => apiRequest('PATCH', `/api/incomes/${id}`, data),
+    invalidate: [budgetKey],
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
       setShowAddIncome(false);
       setEditingIncome(null);
-      toast({ title: "Income updated successfully" });
     },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to update income", variant: "destructive" });
-    },
+    successToast: "Income updated successfully",
+    errorMessage: "Failed to update income",
   });
 
-  // Delete income mutation
-  const deleteIncome = useMutation({
-    mutationFn: async (id: string) => {
-      await apiRequest('DELETE', `/api/incomes/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
-      toast({ title: "Income deleted successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to delete income", variant: "destructive" });
-    },
+  const deleteIncome = useApiMutation<string>({
+    request: (id) => apiRequest('DELETE', `/api/incomes/${id}`),
+    optimistic: { key: budgetKey, update: removeFrom('incomes') },
+    invalidate: [budgetKey, cardsKey],
+    successToast: "Income deleted successfully",
+    errorMessage: "Failed to delete income",
   });
 
-  // Reorder incomes mutation
-  const reorderIncomes = useMutation({
-    mutationFn: async (items: Income[]) => {
-      const orderUpdates = items.map((item, index) => ({
-        id: item.id,
-        displayOrder: index,
-      }));
-      await apiRequest('POST', '/api/incomes/reorder', { items: orderUpdates });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to reorder incomes", variant: "destructive" });
-    },
+  const reorderIncomes = useApiMutation<Income[]>({
+    request: (items) => apiRequest('POST', '/api/incomes/reorder', order(items)),
+    optimistic: { key: budgetKey, update: reorderIn('incomes') },
+    invalidate: [budgetKey],
+    errorMessage: "Failed to reorder incomes",
   });
 
-  // Toggle expense status mutation
-  const toggleExpenseStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const newStatus = status === 'done' ? 'pending' : 'done';
-      await apiRequest('PATCH', `/api/expenses/${id}/status`, { status: newStatus });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] }); // Refresh cards and statements
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-
-      // Try to extract the error message from the response
-      let errorMessage = "Failed to update status";
-      try {
-        const errorText = error.message;
-        // Error format is "statusCode: jsonString"
-        const jsonPart = errorText.substring(errorText.indexOf(":") + 1).trim();
-        const errorData = JSON.parse(jsonPart);
-        if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (e) {
-        // If parsing fails, use the default message
-      }
-
-      toast({
-        title: "Cannot mark as paid",
-        description: errorMessage,
-        variant: "destructive",
-        duration: 6000 // Show for 6 seconds
-      });
-    },
+  const toggleExpenseStatus = useApiMutation<{ id: string; status: string }>({
+    request: ({ id, status }) => apiRequest('PATCH', `/api/expenses/${id}/status`, { status: status === 'done' ? 'pending' : 'done' }),
+    optimistic: { key: budgetKey, update: toggleStatusIn('expenses') },
+    invalidate: [budgetKey, cardsKey],
+    errorTitle: "Cannot mark as paid", // e.g. not enough received balance for a card bill
+    errorMessage: "Failed to update status",
   });
 
-  // Update expense mutation
-  const updateExpense = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: { label: string; amount: string; recurring: boolean } }) => {
-      await apiRequest('PATCH', `/api/expenses/${id}`, data);
-    },
+  const updateExpense = useApiMutation<{ id: string; data: { label: string; amount: string; recurring: boolean } }>({
+    request: ({ id, data }) => apiRequest('PATCH', `/api/expenses/${id}`, data),
+    invalidate: [budgetKey],
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
       setShowAddExpense(false);
       setEditingExpense(null);
-      toast({ title: "Expense updated successfully" });
     },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to update expense", variant: "destructive" });
-    },
+    successToast: "Expense updated successfully",
+    errorMessage: "Failed to update expense",
   });
 
-  // Delete expense mutation
-  const deleteExpense = useMutation({
-    mutationFn: async (id: string) => {
-      await apiRequest('DELETE', `/api/expenses/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] }); // Refresh cards to update available limit
-      toast({ title: "Expense deleted successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to delete expense", variant: "destructive" });
-    },
+  const deleteExpense = useApiMutation<string>({
+    request: (id) => apiRequest('DELETE', `/api/expenses/${id}`),
+    optimistic: { key: budgetKey, update: removeFrom('expenses') },
+    invalidate: [budgetKey, cardsKey],
+    successToast: "Expense deleted successfully",
+    errorMessage: "Failed to delete expense",
   });
 
-  // Reorder expenses mutation
-  const reorderExpenses = useMutation({
-    mutationFn: async (items: Expense[]) => {
-      const orderUpdates = items.map((item, index) => ({
-        id: item.id,
-        displayOrder: index,
-      }));
-      await apiRequest('POST', '/api/expenses/reorder', { items: orderUpdates });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to reorder expenses", variant: "destructive" });
-    },
+  const reorderExpenses = useApiMutation<Expense[]>({
+    request: (items) => apiRequest('POST', '/api/expenses/reorder', order(items)),
+    optimistic: { key: budgetKey, update: reorderIn('expenses') },
+    invalidate: [budgetKey],
+    errorMessage: "Failed to reorder expenses",
   });
 
-  // Update credit card mutation
-  const updateCreditCard = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: any }) => {
-      await apiRequest('PATCH', `/api/cards/${id}`, data);
-    },
+  const updateCreditCard = useApiMutation<{ id: string; data: any }>({
+    request: ({ id, data }) => apiRequest('PATCH', `/api/cards/${id}`, data),
+    invalidate: [cardsKey],
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
       setShowAddCard(false);
       setEditingCard(null);
-      toast({ title: "Credit card updated successfully" });
     },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to update card", variant: "destructive" });
-    },
+    successToast: "Credit card updated successfully",
+    errorMessage: "Failed to update card",
   });
 
-  // Delete credit card mutation
-  const deleteCreditCard = useMutation({
-    mutationFn: async (id: string) => {
-      await apiRequest('DELETE', `/api/cards/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
-      toast({ title: "Credit card deleted successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to delete card", variant: "destructive" });
-    },
+  const deleteCreditCard = useApiMutation<string>({
+    request: (id) => apiRequest('DELETE', `/api/cards/${id}`),
+    optimistic: { key: cardsKey, update: removeFrom('cards') },
+    invalidate: [cardsKey],
+    successToast: "Credit card deleted successfully",
+    errorMessage: "Failed to delete card",
   });
 
-  // Reorder cards mutation
-  const reorderCards = useMutation({
-    mutationFn: async (items: Card[]) => {
-      const orderUpdates = items.map((item, index) => ({
-        id: item.id,
-        displayOrder: index,
-      }));
-      await apiRequest('POST', '/api/cards/reorder', { items: orderUpdates });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to reorder cards", variant: "destructive" });
-    },
+  const reorderCards = useApiMutation<Card[]>({
+    request: (items) => apiRequest('POST', '/api/cards/reorder', order(items)),
+    optimistic: { key: cardsKey, update: reorderIn('cards') },
+    invalidate: [cardsKey],
+    errorMessage: "Failed to reorder cards",
   });
 
-  // Update loan mutation
-  const updateLoan = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: any }) => {
-      await apiRequest('PATCH', `/api/loans/${id}`, data);
-    },
+  const updateLoan = useApiMutation<{ id: string; data: any }>({
+    request: ({ id, data }) => apiRequest('PATCH', `/api/loans/${id}`, data),
+    invalidate: [loansKey, budgetKey],
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/loans'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
       setShowAddLoan(false);
       setEditingLoan(null);
-      toast({ title: "Loan updated successfully" });
     },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to update loan", variant: "destructive" });
-    },
+    successToast: "Loan updated successfully",
+    errorMessage: "Failed to update loan",
   });
 
-  // Delete loan mutation
-  const deleteLoan = useMutation({
-    mutationFn: async (id: string) => {
-      await apiRequest('DELETE', `/api/loans/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/loans'] });
-      toast({ title: "Loan deleted successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to delete loan", variant: "destructive" });
-    },
+  const deleteLoan = useApiMutation<string>({
+    request: (id) => apiRequest('DELETE', `/api/loans/${id}`),
+    optimistic: { key: loansKey, update: removeFrom('loans') },
+    invalidate: [loansKey],
+    successToast: "Loan deleted successfully",
+    errorMessage: "Failed to delete loan",
   });
 
-  // Reorder loans mutation
-  const reorderLoans = useMutation({
-    mutationFn: async (items: Loan[]) => {
-      const orderUpdates = items.map((item, index) => ({
-        id: item.id,
-        displayOrder: index,
-      }));
-      await apiRequest('POST', '/api/loans/reorder', { items: orderUpdates });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/loans'] });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to reorder loans", variant: "destructive" });
-    },
+  const reorderLoans = useApiMutation<Loan[]>({
+    request: (items) => apiRequest('POST', '/api/loans/reorder', order(items)),
+    optimistic: { key: loansKey, update: reorderIn('loans') },
+    invalidate: [loansKey],
+    errorMessage: "Failed to reorder loans",
   });
 
-  // Apply cash-out plan mutation
-  const applyCashOutPlan = useMutation({
-    mutationFn: async ({ withdrawals, balance }: { withdrawals: { cardId: string; amount: number }[]; balance: number }) => {
-      await apiRequest('POST', `/api/budgets/${year}/${month}/cash-out`, { withdrawals, balance });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] }); // Refresh cards to update available limit
-      setShowCashOutPlanner(false);
-      toast({ title: "Cash-out plan applied successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to apply cash-out plan", variant: "destructive" });
-    },
+  const applyCashOutPlan = useApiMutation<{ withdrawals: { cardId: string; amount: number }[]; balance: number }>({
+    request: ({ withdrawals }) => apiRequest('POST', `/api/budgets/${year}/${month}/cash-out`, { withdrawals }),
+    invalidate: [budgetKey, cardsKey],
+    onSuccess: () => setShowCashOutPlanner(false),
+    successToast: "Cash-out plan applied successfully",
+    errorMessage: "Failed to apply cash-out plan",
   });
 
-  // Reset cash-out plan mutation
-  const resetCashOutPlan = useMutation({
-    mutationFn: async () => {
-      await apiRequest('DELETE', `/api/budgets/${year}/${month}/cash-out`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets', year, month] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards', year, month] });
-      setShowCashOutHistory(false);
-      toast({ title: "Cash-out plan reset successfully" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to reset cash-out plan", variant: "destructive" });
-    },
+  const resetCashOutPlan = useApiMutation<void>({
+    request: () => apiRequest('DELETE', `/api/budgets/${year}/${month}/cash-out`),
+    invalidate: [budgetKey, cardsKey],
+    onSuccess: () => setShowCashOutHistory(false),
+    successToast: "Cash-out plan reset successfully",
+    errorMessage: "Failed to reset cash-out plan",
   });
 
-  // Create next month mutation
-  const createNextMonth = useMutation({
-    mutationFn: async () => {
-      await apiRequest('POST', `/api/budgets/${year}/${month}/create-next`);
-    },
-    onSuccess: () => {
-      // The cached next-month query still says "doesn't exist": refetch budgets and statements.
-      queryClient.invalidateQueries({ queryKey: ['/api/budgets'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/cards'] });
-      handleNextMonth();
-      toast({ title: "Next month created with recurring items" });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({ title: "Error", description: "Failed to create next month", variant: "destructive" });
-    },
+  const createNextMonth = useApiMutation<void>({
+    request: () => apiRequest('POST', `/api/budgets/${year}/${month}/create-next`),
+    // The cached next-month query still says "doesn't exist": refetch budgets and statements.
+    invalidate: [['/api/budgets'], ['/api/cards']],
+    onSuccess: () => handleNextMonth(),
+    successToast: "Next month created with recurring items",
+    errorMessage: "Failed to create next month",
   });
 
   const handleLogout = () => {
@@ -961,15 +562,9 @@ export default function Home() {
                   }
                 }}
                 onReorder={(items) => reorderIncomes.mutate(items)}
-                pendingStatusId={toggleIncomeStatus.isPending || budgetFetching ? toggleIncomeStatus.variables?.id : null}
+                pendingStatusId={null}
                 deletingId={deleteIncome.isPending ? deleteIncome.variables : null}
-                isAnyMutationPending={
-                  toggleIncomeStatus.isPending ||
-                  deleteIncome.isPending ||
-                  updateIncome.isPending ||
-                  reorderIncomes.isPending ||
-                  budgetFetching
-                }
+                isAnyMutationPending={updateIncome.isPending /* toggles, deletes and reorders are optimistic */}
               />
 
               <ExpenseList
@@ -987,15 +582,9 @@ export default function Home() {
                   }
                 }}
                 onReorder={(items) => reorderExpenses.mutate(items)}
-                pendingStatusId={toggleExpenseStatus.isPending || budgetFetching ? toggleExpenseStatus.variables?.id : null}
+                pendingStatusId={null}
                 deletingId={deleteExpense.isPending ? deleteExpense.variables : null}
-                isAnyMutationPending={
-                  toggleExpenseStatus.isPending ||
-                  deleteExpense.isPending ||
-                  updateExpense.isPending ||
-                  reorderExpenses.isPending ||
-                  budgetFetching
-                }
+                isAnyMutationPending={updateExpense.isPending /* toggles, deletes and reorders are optimistic */}
               />
             </div>
 
