@@ -15,8 +15,13 @@ permissions:
 
 jobs:
   analyze:
+    # Code scanning needs GitHub Advanced Security on private repos (free on
+    # public ones). Without it the upload fails, so private repos skip this job
+    # unless the repo variable GHAS_ENABLED is set to "true".
+    if: ${{ !github.event.repository.private || vars.GHAS_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read # required by CodeQL to read the workflow run
       contents: read
       security-events: write
     strategy:

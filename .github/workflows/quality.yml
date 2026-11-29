@@ -45,7 +45,7 @@ jobs:
 
       # ---------- Python with uv (uv.lock present): lockfile + dependency groups
       - if: hashFiles('uv.lock') != ''
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - if: hashFiles('uv.lock') != ''
         name: Install Python dependencies (uv)
         run: uv sync --frozen && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
@@ -99,7 +99,9 @@ jobs:
         run: bash scripts/check.sh --full
 
   dependency-review:
-    if: github.event_name == 'pull_request'
+    # Needs the dependency graph: free on public repos, Advanced Security on
+    # private ones. Set the repo variable GHAS_ENABLED=true to run it privately.
+    if: ${{ github.event_name == 'pull_request' && (!github.event.repository.private || vars.GHAS_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
