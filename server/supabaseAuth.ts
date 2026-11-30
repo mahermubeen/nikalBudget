@@ -409,53 +409,55 @@ function cacheToken(accessToken: string, userId: string, email: string) {
   tokenCache.set(accessToken, { userId, email, expiresAt: Date.now() + TOKEN_CACHE_TTL });
 }
 
+type AuthUser = { id: string; email: string };
+type AuthFailure = { failure: string };
+
+/** The user whose access token this is (cached for a few minutes), or null if Supabase rejects it. */
+async function userForToken(client: SupabaseClient, accessToken: string): Promise<AuthUser | null> {
+  const cached = getCachedToken(accessToken);
+  if (cached) return cached;
+  const { data, error } = await client.auth.getUser(accessToken);
+  if (error || !data.user) return null;
+  cacheToken(accessToken, data.user.id, data.user.email!);
+  return { id: data.user.id, email: data.user.email! };
+}
+
+/** Uses the refresh token once; on success the session carries the new tokens. */
+async function refreshSessionUser(client: SupabaseClient, req: any, sessionUser: SessionUser): Promise<AuthUser | null> {
+  if (!sessionUser.refreshToken) return null;
+  const { data, error } = await client.auth.refreshSession({ refresh_token: sessionUser.refreshToken });
+  if (error || !data.session || !data.user) return null;
+  req.session.user = {
+    id: data.user.id,
+    email: data.user.email!,
+    accessToken: data.session.access_token,
+    refreshToken: data.session.refresh_token,
+  };
+  return { id: data.user.id, email: data.user.email! };
+}
+
+/** Who the request belongs to, or why it isn't authenticated. */
+async function authenticate(req: any): Promise<AuthUser | AuthFailure> {
+  const sessionUser: SessionUser | undefined = req.session?.user;
+  const client = getSupabaseClient();
+  if (!client) {
+    // Dev-only mode (setupAuth refuses to start like this in production).
+    return sessionUser && !isProduction() ? { id: sessionUser.id, email: sessionUser.email } : { failure: "Unauthorized" };
+  }
+  // A session without a Supabase token is never trusted in Supabase mode.
+  if (!sessionUser?.accessToken) return { failure: "Unauthorized" };
+  return (
+    (await userForToken(client, sessionUser.accessToken)) ??
+    (await refreshSessionUser(client, req, sessionUser)) ?? { failure: "Session expired. Please log in again." }
+  );
+}
+
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
   try {
-    const sessionUser: SessionUser | undefined = req.session?.user;
-    const supabaseClient = getSupabaseClient();
-
-    if (!supabaseClient) {
-      // Dev-only mode (setupAuth refuses to start like this in production).
-      if (sessionUser && !isProduction()) {
-        req.supabaseUser = { id: sessionUser.id, email: sessionUser.email };
-        return next();
-      }
-      return res.status(401).json({ message: "Unauthorized" });
-    }
-
-    // A session without a Supabase token is never trusted in Supabase mode.
-    if (!sessionUser?.accessToken) return res.status(401).json({ message: "Unauthorized" });
-
-    const cached = getCachedToken(sessionUser.accessToken);
-    if (cached) {
-      req.supabaseUser = cached;
-      return next();
-    }
-
-    const { data, error } = await supabaseClient.auth.getUser(sessionUser.accessToken);
-    if (!error && data.user) {
-      req.supabaseUser = { id: data.user.id, email: data.user.email! };
-      cacheToken(sessionUser.accessToken, data.user.id, data.user.email!);
-      return next();
-    }
-
-    // Access token expired: try the refresh token once.
-    if (sessionUser.refreshToken) {
-      const { data: refreshData, error: refreshError } = await supabaseClient.auth.refreshSession({
-        refresh_token: sessionUser.refreshToken,
-      });
-      if (!refreshError && refreshData.session && refreshData.user) {
-        req.session.user = {
-          id: refreshData.user.id,
-          email: refreshData.user.email!,
-          accessToken: refreshData.session.access_token,
-          refreshToken: refreshData.session.refresh_token,
-        };
-        req.supabaseUser = { id: refreshData.user.id, email: refreshData.user.email! };
-        return next();
-      }
-    }
-    return res.status(401).json({ message: "Session expired. Please log in again." });
+    const result = await authenticate(req);
+    if ("failure" in result) return res.status(401).json({ message: result.failure });
+    req.supabaseUser = result;
+    next();
   } catch (err) {
     next(err);
   }
