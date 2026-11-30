@@ -185,7 +185,7 @@ export async function setupAuth(app: Express) {
         next(err);
       }
     });
-    app.get("/api/logout", (req, res) => req.session.destroy(() => res.redirect("/")));
+    registerLogout(app);
     app.post("/api/auth/signup", (_req, res) =>
       res.status(400).json({ message: "Signup is disabled in development mode. Use /api/login instead." }),
     );
@@ -346,11 +346,23 @@ export async function setupAuth(app: Express) {
   // The client sends users here on 401; show the login page.
   app.get("/api/login", (_req, res) => res.redirect("/login"));
 
-  app.get("/api/logout", (req, res) => {
-    req.session.destroy(() => {
+  registerLogout(app);
+}
+
+/**
+ * Logout is a POST (covered by the app's cross-site request check), so a link or
+ * image on another site can't sign the user out (audit finding F-026). GET answers 405.
+ */
+function registerLogout(app: Express) {
+  app.post("/api/logout", (req, res, next) => {
+    req.session.destroy((err) => {
+      if (err) return next(err);
       res.clearCookie("nb.sid");
-      res.redirect("/");
+      res.status(204).end();
     });
+  });
+  app.get("/api/logout", (_req, res) => {
+    res.set("Allow", "POST").status(405).json({ message: "Use POST to log out" });
   });
 }
 

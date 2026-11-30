@@ -19,7 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { currencies } from "@/lib/currency";
 import { Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
-import { isUnauthorizedError } from "@/lib/authUtils";
+import { isUnauthorizedError, logout } from "@/lib/authUtils";
 import { PhoneInput } from "@/components/PhoneInput";
 
 export default function Settings() {
@@ -243,7 +243,7 @@ export default function Settings() {
   };
 
   const handleLogout = () => {
-    window.location.href = '/api/logout';
+    void logout();
   };
 
   const handleClearCacheAndClose = async () => {

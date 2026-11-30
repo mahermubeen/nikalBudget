@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { logout } from "@/lib/authUtils";
 import { useAuth } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
@@ -439,7 +440,7 @@ export default function Home() {
   });
 
   const handleLogout = () => {
-    window.location.href = '/api/logout';
+    void logout();
   };
 
   if (authLoading) {
