@@ -1,4 +1,5 @@
 import { useMemo, useCallback } from "react";
+import type { Income } from "@shared/schema";
 import { sumAmounts } from "@shared/money";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,18 +26,6 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-
-interface Income {
-  id: string;
-  source: string;
-  amount: string;
-  recurring: boolean;
-  status: string;
-  paidDate: string | null;
-  displayOrder: number;
-  budgetId: string;
-  createdAt: Date | null;
-}
 
 interface IncomeListProps {
   incomes: Income[];

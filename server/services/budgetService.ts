@@ -24,7 +24,7 @@ const notFound = (what: string) => new ServiceError(404, `${what} not found`);
 const CASH_OUT_PREFIX = /^Cash-out [–-] (.*)/;
 const cashOutSource = (nickname: string) => `Cash-out – ${nickname}`;
 /** The card nickname a cash-out income was drawn from, or null for other incomes. */
-export const cashOutNickname = (source: string) => source.match(CASH_OUT_PREFIX)?.[1].trim() ?? null;
+const looksLikeCashOut = (source: string) => CASH_OUT_PREFIX.test(source);
 
 const negate = (amount: Money): Money => (amount.startsWith("-") ? amount.slice(1) : `-${amount}`);
 /** Exact sum of 2-decimal amounts, via integer cents. */
@@ -138,10 +138,9 @@ export class BudgetService {
       const income = await s.getIncomeById(userId, id);
       if (!income) throw notFound("Income");
 
-      const nickname = cashOutNickname(income.source);
-      if (nickname && status !== income.status) {
-        const card = await s.getCardByNickname(userId, nickname);
-        if (card) await s.adjustCardLimit(userId, card.id, status === "done" ? negate(income.amount) : income.amount);
+      // The card is the one the cash-out was drawn from (stored id, not the text: F-003).
+      if (income.cashOutCardId && status !== income.status) {
+        await s.adjustCardLimit(userId, income.cashOutCardId, status === "done" ? negate(income.amount) : income.amount);
       }
       await s.updateIncomeStatus(userId, id, status, paidDate);
     });
@@ -153,10 +152,8 @@ export class BudgetService {
       const income = await s.getIncomeById(userId, id);
       if (!income) throw notFound("Income");
 
-      const nickname = income.status === "done" ? cashOutNickname(income.source) : null;
-      if (nickname) {
-        const card = await s.getCardByNickname(userId, nickname);
-        if (card) await s.adjustCardLimit(userId, card.id, income.amount);
+      if (income.status === "done" && income.cashOutCardId) {
+        await s.adjustCardLimit(userId, income.cashOutCardId, income.amount);
       }
       await s.deleteIncome(userId, id);
     });
@@ -378,7 +375,7 @@ export class BudgetService {
       const budget = await s.getOrCreateBudget(userId, ym.year, ym.month);
       const [incomes, cards] = await Promise.all([s.getIncomes(userId, budget.id), s.getCreditCards(userId)]);
       const cardsById = new Map(cards.map((c) => [c.id, c]));
-      const incomeBySource = new Map(incomes.map((i) => [i.source, i]));
+      const cashOutByCard = new Map(incomes.filter((i) => i.cashOutCardId).map((i) => [i.cashOutCardId!, i]));
       let totalCents = 0;
 
       for (const withdrawal of withdrawals) {
@@ -387,20 +384,20 @@ export class BudgetService {
         const amount = fromCents(toCents(withdrawal.amount));
 
         await s.adjustCardLimit(userId, card.id, negate(amount));
-        const source = cashOutSource(card.nickname);
-        const existing = incomeBySource.get(source);
+        const existing = cashOutByCard.get(card.id);
         if (existing) {
           await s.addToIncomeAmount(userId, existing.id, amount);
         } else {
-          incomeBySource.set(
-            source,
+          cashOutByCard.set(
+            card.id,
             await s.createIncome({
               budgetId: budget.id,
-              source,
+              source: cashOutSource(card.nickname),
               amount,
               recurring: false,
               status: "done", // money already withdrawn
               paidDate,
+              cashOutCardId: card.id,
             }),
           );
         }
@@ -417,15 +414,11 @@ export class BudgetService {
       const budget = await s.getBudget(userId, ym.year, ym.month);
       if (!budget) throw notFound("Budget");
 
-      const [incomes, cards] = await Promise.all([s.getIncomes(userId, budget.id), s.getCreditCards(userId)]);
-      const cardsByNickname = new Map<string, CreditCard>();
-      for (const card of cards) if (!cardsByNickname.has(card.nickname)) cardsByNickname.set(card.nickname, card);
-
+      const incomes = await s.getIncomes(userId, budget.id);
       for (const income of incomes) {
-        const nickname = cashOutNickname(income.source);
-        if (nickname === null) continue;
-        const card = cardsByNickname.get(nickname);
-        if (card) await s.adjustCardLimit(userId, card.id, income.amount);
+        // A cash-out whose card was deleted has no card id left; it is still removed.
+        if (!income.cashOutCardId && !looksLikeCashOut(income.source)) continue;
+        if (income.cashOutCardId) await s.adjustCardLimit(userId, income.cashOutCardId, income.amount);
         await s.deleteIncome(userId, income.id);
       }
 

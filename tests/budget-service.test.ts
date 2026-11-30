@@ -228,13 +228,18 @@ describe("cash-out", () => {
     expect(Number(after.body.budget.balanceUsed)).toBe(0);
   });
 
-  it("confirming and un-confirming a cash-out income moves the card limit", async () => {
+  it("un-confirming and re-confirming a cash-out income moves the card limit", async () => {
     const cardId = await newCard("Toggle Card", "1000");
-    const inc = await me.post("/api/budgets/2033/2/incomes").send({ source: "Cash-out – Toggle Card", amount: "250" });
-    await me.patch(`/api/incomes/${inc.body.income.id}/status`).send({ status: "done" });
+    await me.post("/api/budgets/2033/2/cash-out").send({ withdrawals: [{ cardId, amount: 250 }] });
     expect(await cardLimit(cardId)).toBe("750.00");
-    await me.patch(`/api/incomes/${inc.body.income.id}/status`).send({ status: "pending" });
+    const month = await me.get("/api/budgets/2033/2");
+    const cashOut = month.body.incomes.find((i: any) => i.cashOutCardId === cardId);
+    expect(cashOut).toMatchObject({ status: "done", source: "Cash-out – Toggle Card" });
+
+    await me.patch(`/api/incomes/${cashOut.id}/status`).send({ status: "pending" });
     expect(await cardLimit(cardId)).toBe("1000.00");
+    await me.patch(`/api/incomes/${cashOut.id}/status`).send({ status: "done" });
+    expect(await cardLimit(cardId)).toBe("750.00");
   });
 });
 
@@ -423,5 +428,38 @@ describe("paid and received dates use the user's local date (F-002b)", () => {
     await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done" });
     const [row] = await db.select().from(schema.incomes).where(eq(schema.incomes.id, res.body.income.id));
     expect(row.paidDate).toBe(utcToday());
+  });
+});
+
+describe("cash-outs stay linked to their card (F-003)", () => {
+  const cardBody = (nickname: string) => ({ nickname, statementDay: 5, dueDay: 25, dayDifference: 20, availableLimit: "1000" });
+
+  it("reset restores the limit even after the card was renamed", async () => {
+    const id = await newCard("Before Rename", "1000");
+    await me.post("/api/budgets/2035/1/cash-out").send({ withdrawals: [{ cardId: id, amount: 400 }] });
+    expect(await cardLimit(id)).toBe("600.00");
+
+    expect((await me.patch(`/api/cards/${id}`).send({ ...cardBody("After Rename"), availableLimit: "600" })).status).toBe(200);
+    expect((await me.delete("/api/budgets/2035/1/cash-out")).status).toBe(200);
+    expect(await cardLimit(id)).toBe("1000.00");
+  });
+
+  it("un-confirming a renamed card's cash-out still gives the money back to that card", async () => {
+    const id = await newCard("Old Name", "1000");
+    await me.post("/api/budgets/2035/2/cash-out").send({ withdrawals: [{ cardId: id, amount: 250 }] });
+    await me.patch(`/api/cards/${id}`).send({ ...cardBody("New Name"), availableLimit: "750" });
+    const month = await me.get("/api/budgets/2035/2");
+    const cashOut = month.body.incomes.find((i: any) => i.cashOutCardId === id);
+    await me.patch(`/api/incomes/${cashOut.id}/status`).send({ status: "pending" });
+    expect(await cardLimit(id)).toBe("1000.00");
+  });
+
+  it("an income merely named like a cash-out does not touch any card limit", async () => {
+    const id = await newCard("Lookalike", "1000");
+    const res = await me.post("/api/budgets/2035/3/incomes").send({ source: "Cash-out – Lookalike", amount: "300" });
+    await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done" });
+    expect(await cardLimit(id)).toBe("1000.00");
+    await me.delete(`/api/incomes/${res.body.income.id}`);
+    expect(await cardLimit(id)).toBe("1000.00");
   });
 });

@@ -110,16 +110,6 @@ export class DatabaseStorage {
     return card;
   }
 
-  async getCardByNickname(userId: string, nickname: string): Promise<CreditCard | undefined> {
-    const [card] = await this.db
-      .select()
-      .from(creditCards)
-      .where(and(eq(creditCards.userId, userId), eq(creditCards.nickname, nickname)))
-      .orderBy(asc(creditCards.displayOrder), asc(creditCards.createdAt))
-      .limit(1);
-    return card;
-  }
-
   async createCreditCard(userId: string, card: InsertCreditCard): Promise<CreditCard> {
     const [newCard] = await this.db
       .insert(creditCards)

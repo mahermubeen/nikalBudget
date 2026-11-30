@@ -219,9 +219,12 @@ export const incomes = pgTable("incomes", {
   status: varchar("status", { length: 20 }).notNull().default('pending'), // 'pending' | 'done'
   paidDate: date("paid_date"),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
+  // Set on cash-out incomes: the card the money was drawn from (null for other incomes).
+  cashOutCardId: varchar("cash_out_card_id").references(() => creditCards.id, { onDelete: 'set null' }),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_incomes_budget_display").on(table.budgetId, table.displayOrder),
+  index("idx_incomes_cash_out_card").on(table.cashOutCardId),
 ]);
 
 export const incomesRelations = relations(incomes, ({ one }) => ({
