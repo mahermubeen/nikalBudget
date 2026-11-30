@@ -59,7 +59,7 @@ Access control lives in the application layer: the server connects as the table 
 
 ## Rate limiting and quotas
 
-`express-rate-limit` per IP on the credential routes (see SECURITY.md). Counters are in memory per instance and fail open when an instance restarts. Supabase Auth applies global limits.
+`express-rate-limit` per IP: strict limits on the credential routes, and 300 requests/min on every `/api` route (see SECURITY.md). Counters are in memory per instance and fail open when an instance restarts. Supabase Auth applies global limits.
 
 ## Scaling and bottlenecks
 

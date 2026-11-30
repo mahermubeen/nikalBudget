@@ -6,6 +6,7 @@ import compression from "compression";
 import { registerRoutes } from "./routes";
 import { ServiceError } from "./services/budgetService";
 import { constraintError, pgErrorCode } from "./dbErrors";
+import { createApiLimiter } from "./pageLimiter";
 import { SAFE_METHODS, SECURITY_HEADERS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
 
 let appPromise: Promise<express.Express> | null = null;
@@ -13,6 +14,8 @@ let appPromise: Promise<express.Express> | null = null;
 async function buildApp(): Promise<express.Express> {
   const app = express();
   app.disable("x-powered-by");
+  // Behind one proxy (Vercel): req.ip is the client, so per-IP limits are per client.
+  app.set("trust proxy", 1);
 
   // The CSP is left off in development: Vite's dev server injects inline scripts for hot reload.
   const headers = Object.entries(SECURITY_HEADERS).filter(
@@ -56,6 +59,8 @@ async function buildApp(): Promise<express.Express> {
     });
     next();
   });
+
+  app.use("/api", createApiLimiter());
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
 

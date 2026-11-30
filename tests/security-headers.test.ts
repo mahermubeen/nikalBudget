@@ -24,8 +24,9 @@ describe("security headers", () => {
   it("fonts are self-hosted: no third-party font origins (F-018)", () => {
     const csp = SECURITY_HEADERS["Content-Security-Policy"];
     expect(csp).toContain("font-src 'self'");
-    expect(csp).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
-    expect(readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8")).not.toMatch(/fonts\.googleapis/);
+    expect(csp.includes("fonts.googleapis.com")).toBe(false);
+    expect(csp.includes("fonts.gstatic.com")).toBe(false);
+    expect(readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8").includes("fonts.googleapis.com")).toBe(false);
   });
 
   it("the API runs next to the database", () => {

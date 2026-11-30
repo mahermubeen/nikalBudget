@@ -186,7 +186,6 @@ const resetBody = z.object({ password, accessToken: z.string().min(1).max(4096) 
 const changePasswordBody = z.object({ currentPassword: z.string().min(1).max(72), newPassword: password });
 
 export async function setupAuth(app: Express) {
-  app.set("trust proxy", 1);
   app.use(getSession());
 
   const mode = assertAuthConfigured();
