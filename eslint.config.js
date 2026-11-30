@@ -38,6 +38,12 @@ export default tseslint.config(
     },
   },
   {
+    // Browser code: no debug logging (it ships to every user's console). Errors and
+    // warnings for real failures are fine. Audit finding F-022.
+    files: ["client/src/**/*.{ts,tsx}"],
+    rules: { "no-console": ["error", { allow: ["warn", "error"] }] },
+  },
+  {
     files: ["api/index.js", "scripts/**/*.js"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
