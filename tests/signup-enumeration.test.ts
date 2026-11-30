@@ -2,6 +2,7 @@
 // Runs the real routes in Supabase mode with the Supabase client mocked.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = "https://example.supabase.co";
@@ -32,10 +33,10 @@ const body = (email: string) => ({ email, password: "correct horse battery", fir
 describe("sign-up does not reveal registered emails", () => {
   it("answers an existing email (fake user, no identities) exactly like a new one", async () => {
     signUp.mockResolvedValueOnce({ data: { user: { id: "new-1", email: "new@example.com", identities: [{ id: "i" }] }, session: null }, error: null });
-    const fresh = await request(app).post("/api/auth/signup").send(body("new@example.com"));
+    const fresh = await (await withCsrf(request.agent(app))).post("/api/auth/signup").send(body("new@example.com"));
 
     signUp.mockResolvedValueOnce({ data: { user: { id: "fake-2", email: "taken@example.com", identities: [] }, session: null }, error: null });
-    const taken = await request(app).post("/api/auth/signup").send(body("taken@example.com"));
+    const taken = await (await withCsrf(request.agent(app))).post("/api/auth/signup").send(body("taken@example.com"));
 
     expect(fresh.status).toBe(200);
     expect(taken.status).toBe(fresh.status);
@@ -45,7 +46,7 @@ describe("sign-up does not reveal registered emails", () => {
 
   it("answers an 'already registered' error like a new account", async () => {
     signUp.mockResolvedValueOnce({ data: { user: null, session: null }, error: { message: "User already registered" } });
-    const res = await request(app).post("/api/auth/signup").send(body("taken@example.com"));
+    const res = await (await withCsrf(request.agent(app))).post("/api/auth/signup").send(body("taken@example.com"));
     expect(res.status).toBe(200);
     expect(res.body).toEqual(SIGNUP_CHECK_EMAIL);
   });

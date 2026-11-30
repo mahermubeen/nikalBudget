@@ -4,6 +4,7 @@
 // switched away from lands in that card's cache entry and can never replace the
 // statements shown for the selected card (audit finding F-001).
 import type { QueryFunctionContext } from "@tanstack/react-query";
+import { csrfHeaders } from "./csrf";
 
 export interface CardStatement {
   id: string;
@@ -27,7 +28,7 @@ export function statementsQueryOptions(cardId: string, year: number, month: numb
       // POST: makes sure this and last month's statements exist (GET only reads).
       const res = await fetcher(`/api/cards/${encodeURIComponent(cardId)}/statements`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await csrfHeaders()) },
         body: JSON.stringify({ year, month }),
         credentials: "include",
         signal,

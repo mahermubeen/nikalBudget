@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ export default function Signup() {
     try {
       const response = await fetch("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await csrfHeaders()) },
         credentials: "include",
         body: JSON.stringify({ email, password, firstName, lastName }),
       });

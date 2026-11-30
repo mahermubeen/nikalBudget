@@ -3,6 +3,7 @@
 // ids the attacker knows. Every attempt must fail and leave the victim's rows untouched.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = ""; // force dev-auth mode even if a local .env exists
@@ -76,7 +77,7 @@ beforeAll(async () => {
   v.receivable = receivable.id;
   Object.assign(v, { card: card.id, loan: loan.id, budget: budget.id, income: income.id, statement: statement.id, expense: expense.id });
 
-  attacker = request.agent(app);
+  attacker = await withCsrf(request.agent(app)); // like the browser app: sends the CSRF token
   const login = await attacker.get("/api/login");
   expect(login.status).toBe(302);
 });

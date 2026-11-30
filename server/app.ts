@@ -7,6 +7,7 @@ import { registerRoutes } from "./routes";
 import { ServiceError } from "./services/budgetService";
 import { constraintError, pgErrorCode } from "./dbErrors";
 import { createApiLimiter } from "./pageLimiter";
+import { csrfProtection } from "./csrf";
 import { SAFE_METHODS, SECURITY_HEADERS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
 
 let appPromise: Promise<express.Express> | null = null;
@@ -61,6 +62,8 @@ async function buildApp(): Promise<express.Express> {
   });
 
   app.use("/api", createApiLimiter());
+  // CSRF token (signed double-submit cookie) on every state-changing API request.
+  app.use("/api", csrfProtection);
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
 

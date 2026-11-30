@@ -2,6 +2,7 @@
 // refreshed once, and an expired session. Guards the F-027 refactor.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = "https://example.supabase.co";
@@ -24,7 +25,7 @@ let tokenN = 0;
 async function signedInAgent() {
   const token = `access-${++tokenN}`; // unique per test: the server caches validated tokens
   auth.signInWithPassword.mockResolvedValueOnce({ data: { user, session: { access_token: token, refresh_token: `refresh-${tokenN}` } }, error: null });
-  const agent = request.agent(await createApp());
+  const agent = await withCsrf(request.agent(await createApp()));
   const res = await agent.post("/api/auth/signin").send({ email: user.email, password: "pw" });
   expect(res.status).toBe(200);
   return agent;

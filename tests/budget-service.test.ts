@@ -2,6 +2,7 @@
 // migrations: card-bill payments, cash-outs, next month, transactions and uniqueness.
 import { describe, it, expect, beforeAll, vi, afterEach } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = ""; // dev-auth mode: /api/login signs in a demo user
@@ -28,7 +29,7 @@ const USER = "demo-user-123";
 
 beforeAll(async () => {
   const app = await createApp();
-  me = request.agent(app);
+  me = await withCsrf(request.agent(app));
   expect((await me.get("/api/login")).status).toBe(302);
 });
 

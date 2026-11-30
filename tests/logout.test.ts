@@ -2,6 +2,7 @@
 // (a link or <img> on another site) and cross-site POSTs are refused.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = ""; // dev-auth mode: GET /api/login signs in a demo user
@@ -19,7 +20,7 @@ const { default: createApp } = await import("../server/app");
 
 let me: ReturnType<typeof request.agent>;
 beforeEach(async () => {
-  me = request.agent(await createApp());
+  me = await withCsrf(request.agent(await createApp()));
   expect((await me.get("/api/login")).status).toBe(302);
   expect((await me.get("/api/auth/user")).status).toBe(200);
 });
