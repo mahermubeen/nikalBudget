@@ -97,3 +97,15 @@ describe("defaultStatementId", () => {
     expect(defaultStatementId([], "card-a", 2026, 11)).toBeUndefined();
   });
 });
+
+describe("statementPeriodLabel", () => {
+  it("shows month and day of the statement and due date", async () => {
+    const { statementPeriodLabel } = await import("../client/src/lib/statements");
+    expect(statementPeriodLabel({ statementDate: "2026-11-27", dueDate: "2026-12-06" }, 2026)).toBe("Nov 27 - Dec 6");
+  });
+
+  it("adds the year for another year", async () => {
+    const { statementPeriodLabel } = await import("../client/src/lib/statements");
+    expect(statementPeriodLabel({ statementDate: "2025-12-27", dueDate: "2026-01-16" }, 2026)).toBe("Dec 27 - Jan 16, 2025");
+  });
+});

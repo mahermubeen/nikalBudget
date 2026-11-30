@@ -55,3 +55,15 @@ export function defaultStatementId(
   const own = statements.filter((s) => s.cardId === cardId);
   return (own.find((s) => s.year === year && s.month === month) ?? own[0])?.id;
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * "Nov 27 - Dec 6" for a statement period; the year is added when it isn't `thisYear`.
+ * Date-only strings are read as local dates (parsing them with new Date() would be UTC).
+ */
+export function statementPeriodLabel(statement: Pick<CardStatement, "statementDate" | "dueDate">, thisYear = new Date().getFullYear()): string {
+  const [sy, sm, sd] = statement.statementDate.split("-").map(Number);
+  const [, dm, dd] = statement.dueDate.split("-").map(Number);
+  return `${MONTHS[sm - 1]} ${sd} - ${MONTHS[dm - 1]} ${dd}${sy !== thisYear ? `, ${sy}` : ""}`;
+}
