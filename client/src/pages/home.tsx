@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { logout } from "@/lib/authUtils";
-import { useAuth } from "@/hooks/useAuth";
+import { useRequireSignIn } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
@@ -19,7 +19,6 @@ import { ReceivePaymentDialog } from "@/components/ReceivePaymentDialog";
 import { CashOutPlanner } from "@/components/CashOutPlanner";
 import { CashOutHistory } from "@/components/CashOutHistory";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatCurrency } from "@/lib/currency";
@@ -61,8 +60,7 @@ interface DashboardData extends BudgetData {
 }
 
 export default function Home() {
-  const { user, isLoading: authLoading } = useAuth();
-  const { toast } = useToast();
+  const { user, isLoading: authLoading } = useRequireSignIn();
 
   // Current month state
   const now = new Date();
@@ -85,20 +83,6 @@ export default function Home() {
   const [showAddReceivable, setShowAddReceivable] = useState(false);
   const [editingReceivable, setEditingReceivable] = useState<Receivable | null>(null);
   const [receivingFrom, setReceivingFrom] = useState<Receivable | null>(null);
-
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (!authLoading && !user) {
-      toast({
-        title: "Unauthorized",
-        description: "You are logged out. Logging in again...",
-        variant: "destructive",
-      });
-      setTimeout(() => {
-        window.location.href = "/api/login";
-      }, 500);
-    }
-  }, [user, authLoading, toast]);
 
   const currencyCode = user?.currencyCode || 'PKR';
 

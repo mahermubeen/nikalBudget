@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useAuth } from "@/hooks/useAuth";
+import { useRequireSignIn } from "@/hooks/useAuth";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -15,16 +15,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
+import { useApiMutation } from "@/hooks/useApiMutation";
 import { currencies } from "@/lib/currency";
 import { Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
-import { isUnauthorizedError, logout } from "@/lib/authUtils";
+import { logout } from "@/lib/authUtils";
 import { PhoneInput } from "@/components/PhoneInput";
 
 export default function Settings() {
   const [, navigate] = useLocation();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading } = useRequireSignIn();
   const { toast } = useToast();
 
   // Profile information states
@@ -42,20 +42,6 @@ export default function Settings() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (!authLoading && !user) {
-      toast({
-        title: "Unauthorized",
-        description: "You are logged out. Logging in again...",
-        variant: "destructive",
-      });
-      setTimeout(() => {
-        window.location.href = "/api/login";
-      }, 500);
-    }
-  }, [user, authLoading, toast]);
-
   // Load user settings
   useEffect(() => {
     if (user) {
@@ -67,103 +53,39 @@ export default function Settings() {
     }
   }, [user]);
 
-  // Update profile mutation
-  const updateProfile = useMutation({
-    mutationFn: async (data: { firstName: string; lastName: string; email: string; phoneNumber: string }) => {
-      const res = await apiRequest('PATCH', '/api/settings/profile', data);
-      return (await res.json()) as { message: string; emailChangePending?: boolean };
-    },
-    onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+  // Session expiry, error toasts and refetching are handled by useApiMutation (F-020).
+  const updateProfile = useApiMutation<{ firstName: string; lastName: string; email: string; phoneNumber: string }>({
+    request: (data) => apiRequest('PATCH', '/api/settings/profile', data),
+    invalidate: [['/api/auth/user']],
+    onSuccess: (_vars, data) => {
+      const result = data as { message?: string; emailChangePending?: boolean } | undefined;
       toast({
         title: result?.emailChangePending ? "Confirm your new email" : "Profile Updated",
         description: result?.message || "Your profile has been updated successfully.",
       });
     },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({
-        title: "Error",
-        description: "Failed to update profile. Please try again.",
-        variant: "destructive",
-      });
-    },
+    errorTitle: "Couldn't update profile",
+    errorMessage: "Failed to update profile. Please try again.",
   });
 
-  // Update currency mutation
-  const updateCurrency = useMutation({
-    mutationFn: async (currencyCode: string) => {
-      await apiRequest('PATCH', '/api/settings/currency', { currencyCode });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
-      toast({
-        title: "Currency Updated",
-        description: "Your display currency has been updated successfully.",
-      });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({
-        title: "Error",
-        description: "Failed to update currency. Please try again.",
-        variant: "destructive",
-      });
-    },
+  const updateCurrency = useApiMutation<string>({
+    request: (currencyCode) => apiRequest('PATCH', '/api/settings/currency', { currencyCode }),
+    invalidate: [['/api/auth/user']],
+    successToast: "Currency Updated",
+    errorMessage: "Failed to update currency. Please try again.",
   });
 
-  // Change password mutation
-  const changePassword = useMutation({
-    mutationFn: async (data: { currentPassword: string; newPassword: string }) => {
-      await apiRequest('POST', '/api/settings/change-password', data);
-    },
+  const changePassword = useApiMutation<{ currentPassword: string; newPassword: string }>({
+    request: (data) => apiRequest('POST', '/api/settings/change-password', data),
+    invalidate: [],
     onSuccess: () => {
-      toast({
-        title: "Password Changed",
-        description: "Your password has been changed successfully.",
-      });
+      toast({ title: "Password Changed", description: "Your password has been changed successfully." });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({
-        title: "Error",
-        description: "Failed to change password. Please check your current password and try again.",
-        variant: "destructive",
-      });
-    },
+    errorTitle: "Couldn't change password", // e.g. "Current password is incorrect"
+    errorMessage: "Failed to change password. Please check your current password and try again.",
   });
 
   const handleSaveProfile = () => {
