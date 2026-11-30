@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { PWAInstallBanner } from "@/components/PWAInstallBanner";
 import { useAuth } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
+import { rememberSignedIn, warmStart, wasSignedIn } from "@/lib/warmStart";
 
 // Lazy load all page components for better code splitting
 const NotFound = lazy(() => import("@/pages/not-found"));
@@ -15,8 +16,16 @@ const Login = lazy(() => import("@/pages/login"));
 const Signup = lazy(() => import("@/pages/signup"));
 const ForgotPassword = lazy(() => import("@/pages/forgot-password"));
 const ResetPassword = lazy(() => import("@/pages/reset-password"));
-const Home = lazy(() => import("@/pages/home"));
+const loadHome = () => import("@/pages/home");
+const Home = lazy(loadHome);
 const Settings = lazy(() => import("@/pages/settings"));
+
+// Returning signed-in users: load Home and this month's data while auth is checked (F-011).
+warmStart({
+  wasSignedIn,
+  loadHome,
+  prefetchDashboard: (year, month) => queryClient.prefetchQuery({ queryKey: ["/api/dashboard", year, month] }),
+});
 
 // Loading component for Suspense fallback
 const PageLoader = () => (
@@ -30,6 +39,9 @@ const PageLoader = () => (
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
+  useEffect(() => {
+    if (!isLoading) rememberSignedIn(isAuthenticated);
+  }, [isLoading, isAuthenticated]);
 
   // Show loader while checking authentication
   if (isLoading) {
