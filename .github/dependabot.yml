@@ -7,9 +7,18 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Packages that only work at matching versions arrive in one PR (a lone
+      # react bump without react-dom broke install on Vercel).
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      vite:
+        patterns: ["vite", "@vitejs/*", "vitest"]
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
+      # typescript-eslint supports TypeScript < 6.1 only. Remove once it supports TS 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
       # tailwind-merge 3+ supports Tailwind CSS v4 only; this app is on Tailwind 3.
