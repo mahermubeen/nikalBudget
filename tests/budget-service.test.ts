@@ -292,6 +292,19 @@ describe("loans the user owes", () => {
     return res.body.loans.find((l: any) => l.id === id);
   }
 
+  it("un-paying never takes a loan's paid amount below zero (F-014)", async () => {
+    const l = await loan({ loanType: "PERSON", name: "Clamp Loan", totalAmount: "1000" });
+    await addPaidIncome(2036, 1, "500");
+    const exp = await me.post("/api/budgets/2036/1/expenses").send({ label: "Clamp", amount: "300", linkedLoanId: l.id });
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "done" });
+    expect((await loanById(l.id)).paidAmount).toBe("300.00");
+
+    // The user corrects "already paid" to 0, then un-pays the instalment.
+    await me.patch(`/api/loans/${l.id}`).send({ loanType: "PERSON", name: "Clamp Loan", totalAmount: "1000", paidAmount: "0" });
+    expect((await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "pending" })).status).toBe(200);
+    expect((await loanById(l.id)).paidAmount).toBe("0.00");
+  });
+
   it("a person loan with no installment: paying through an expense counts towards it", async () => {
     const chand = await loan({ loanType: "PERSON", name: "chand bhai", totalAmount: "100000", paidAmount: "20000" });
     expect(chand).toMatchObject({ loanType: "PERSON", totalAmount: "100000.00", paidAmount: "20000.00", installmentAmount: null, nextDueDate: null });

@@ -5,6 +5,7 @@ import express, { type Request, type Response, type NextFunction } from "express
 import compression from "compression";
 import { registerRoutes } from "./routes";
 import { ServiceError } from "./services/budgetService";
+import { constraintError, pgErrorCode } from "./dbErrors";
 import { SAFE_METHODS, SECURITY_HEADERS, isCrossSiteRequest, sanitizeForLog } from "./httpSecurity";
 
 let appPromise: Promise<express.Express> | null = null;
@@ -61,6 +62,11 @@ async function buildApp(): Promise<express.Express> {
   await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    const constraint = constraintError(err);
+    if (constraint) {
+      console.warn("Constraint violation:", pgErrorCode(err), err?.cause?.constraint ?? err?.constraint ?? "");
+      return res.status(constraint.status).json({ message: constraint.message });
+    }
     const status = Number(err?.status || err?.statusCode) || 500;
     if (status >= 500) console.error("Unhandled error:", err);
     // Only client errors (4xx) may echo their message (and a ServiceError's details); 5xx stay generic.

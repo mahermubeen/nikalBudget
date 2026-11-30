@@ -68,6 +68,8 @@ export const creditCards = pgTable("credit_cards", {
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_credit_cards_user_display").on(table.userId, table.displayOrder),
+  check("credit_cards_days_valid", sql`${table.statementDay} BETWEEN 1 AND 31 AND ${table.dueDay} BETWEEN 1 AND 31`),
+  check("credit_cards_total_limit_nonneg", sql`${table.totalLimit} IS NULL OR ${table.totalLimit} >= 0`),
 ]);
 
 export const creditCardsRelations = relations(creditCards, ({ one, many }) => ({
@@ -105,6 +107,9 @@ export const cardStatements = pgTable("card_statements", {
   // One statement per card per month; also serves lookups by card_id.
   uniqueIndex("uq_card_statements_card_year_month").on(table.cardId, table.year, table.month),
   index("idx_card_statements_due_date").on(table.dueDate),
+  check("card_statements_status_valid", sql`${table.status} IN ('pending', 'done')`),
+  check("card_statements_month_valid", sql`${table.month} BETWEEN 1 AND 12`),
+  check("card_statements_amounts_nonneg", sql`${table.totalDue} >= 0 AND ${table.minimumDue} >= 0`),
 ]);
 
 export const cardStatementsRelations = relations(cardStatements, ({ one, many }) => ({
@@ -139,6 +144,8 @@ export const loans = pgTable("loans", {
 }, (table) => [
   index("idx_loans_user_display").on(table.userId, table.displayOrder),
   check("loans_total_or_installment", sql`${table.totalAmount} IS NOT NULL OR ${table.installmentAmount} IS NOT NULL`),
+  check("loans_type_valid", sql`${table.loanType} IN ('BANK', 'PERSON')`),
+  check("loans_amounts_nonneg", sql`${table.paidAmount} >= 0 AND (${table.totalAmount} IS NULL OR ${table.totalAmount} >= 0) AND (${table.installmentAmount} IS NULL OR ${table.installmentAmount} >= 0)`),
 ]);
 
 export const loansRelations = relations(loans, ({ one, many }) => ({
@@ -170,6 +177,7 @@ export const receivables = pgTable("receivables", {
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("idx_receivables_user_display").on(table.userId, table.displayOrder),
+  check("receivables_amounts_valid", sql`${table.totalAmount} >= 0 AND ${table.receivedAmount} >= 0 AND ${table.receivedAmount} <= ${table.totalAmount}`),
 ]);
 
 export const receivablesRelations = relations(receivables, ({ one }) => ({
@@ -190,6 +198,8 @@ export const budgets = pgTable("budgets", {
 }, (table) => [
   // One budget per user per month; also serves lookups by user_id.
   uniqueIndex("uq_budgets_user_year_month").on(table.userId, table.year, table.month),
+  check("budgets_month_valid", sql`${table.month} BETWEEN 1 AND 12`),
+  check("budgets_balance_used_nonneg", sql`${table.balanceUsed} >= 0`),
 ]);
 
 export const budgetsRelations = relations(budgets, ({ one, many }) => ({
@@ -225,6 +235,8 @@ export const incomes = pgTable("incomes", {
 }, (table) => [
   index("idx_incomes_budget_display").on(table.budgetId, table.displayOrder),
   index("idx_incomes_cash_out_card").on(table.cashOutCardId),
+  check("incomes_status_valid", sql`${table.status} IN ('pending', 'done')`),
+  check("incomes_amount_nonneg", sql`${table.amount} >= 0`),
 ]);
 
 export const incomesRelations = relations(incomes, ({ one }) => ({
@@ -260,6 +272,9 @@ export const expenses = pgTable("expenses", {
   index("idx_expenses_budget_display").on(table.budgetId, table.displayOrder),
   index("idx_expenses_linked_statement").on(table.linkedCardStatementId),
   index("idx_expenses_linked_loan").on(table.linkedLoanId),
+  check("expenses_status_valid", sql`${table.status} IN ('pending', 'done')`),
+  check("expenses_kind_valid", sql`${table.kind} IN ('REGULAR', 'CARD_BILL', 'LOAN')`),
+  check("expenses_amount_nonneg", sql`${table.amount} >= 0`),
 ]);
 
 export const expensesRelations = relations(expenses, ({ one }) => ({

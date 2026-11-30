@@ -264,11 +264,11 @@ export class DatabaseStorage {
     return changed(rows);
   }
 
-  /** paid_amount += delta (a payment made through a loan expense, or its reversal). */
+  /** paid_amount += delta (a payment made through a loan expense, or its reversal), never below 0. */
   async adjustLoanPaid(userId: string, id: string, delta: Money): Promise<boolean> {
     const rows = await this.db
       .update(loans)
-      .set({ paidAmount: sql`${loans.paidAmount} + ${delta}::numeric` })
+      .set({ paidAmount: sql`GREATEST(0, ${loans.paidAmount} + ${delta}::numeric)` })
       .where(and(eq(loans.id, id), eq(loans.userId, userId)))
       .returning({ id: loans.id });
     return changed(rows);
