@@ -140,6 +140,20 @@ Every public endpoint has a limit; login, signup, password reset, OTP, search, u
 - Model the domain with types that make invalid states unrepresentable (state machines for statuses: `draft → sent → paid`, with allowed transitions in one place).
 - Write the sequence for the main use case: request → validation → service → repository → external calls → response, including what happens on each failure.
 
+## Part 4: reviewing an existing system
+Use this when auditing a repo, before judging individual files.
+1. **Draw the real request path** for each critical flow (from the code, not the README): client → edge/CDN → app instance → cache → DB / third parties, with the region of each hop. Put it in the report as a Mermaid diagram.
+2. **List the stateful parts:** databases, caches, queues, file storage, in-process memory (rate limiters, token caches, sessions, timers). For each: is it shared across instances? what happens on restart?
+3. **Single points of failure:** what has one instance or one provider with no fallback?
+4. **Failure-mode table** for each dependency:
+   | Dependency | If slow (10 s) | If down | If returning errors | User sees | Data safe? |
+   |---|---|---|---|---|---|
+5. **Consistency per feature:** strong (money, stock, permissions) vs eventual (counters, feeds); does the code match?
+6. **Idempotency inventory:** every write a client or job may retry (creates, payments, webhooks, emails): is a duplicate harmless?
+7. **Round-trip budget** for the main screen: requests from the client, queries per request, external calls per request.
+8. **First bottleneck at 10× load:** DB connections, a hot table without an index, an in-memory limit, a third-party quota, cold starts. Write it down with the fix you'd apply.
+9. **Cost exposure:** what can one user make you pay for (AI, email/SMS, storage, egress), and what caps it?
+
 ## Write it down
 - `ARCHITECTURE.md`: the diagram, the numbers from section 0, the bottleneck you expect first, and how caching, rate limiting, data ownership and cost caps work.
 - An ADR for each choice that would be expensive to undo (database, queue, sync vs async, monolith vs service, consistency model).

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,7 +85,8 @@ export default function ResetPassword() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${accessToken}`
+          "Authorization": `Bearer ${accessToken}`,
+          ...(await csrfHeaders()),
         },
         credentials: "include",
         body: JSON.stringify({ password, accessToken }),

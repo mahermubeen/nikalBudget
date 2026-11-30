@@ -87,16 +87,11 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nickname.trim() || !statementDate || !dueDate) {
-      console.log("Form validation failed:", { nickname: nickname.trim(), statementDate, dueDate });
-      return;
-    }
+    if (!nickname.trim() || !statementDate || !dueDate) return; // the submit button is disabled then
 
     const statementDay = getDayOfMonth(statementDate);
     const dueDay = getDayOfMonth(dueDate);
     const dayDifference = calculateDayDifference(statementDate, dueDate);
-
-    console.log("Submitting card:", { nickname, statementDay, dueDay, dayDifference });
 
     const data = {
       nickname: nickname.trim(),
@@ -122,20 +117,6 @@ export function AddCardDialog({ open, onOpenChange, onAdd, onUpdate, initialData
 
   // Check if form is valid
   const isFormValid = nickname.trim().length > 0 && statementDate.length > 0 && dueDate.length > 0;
-
-  // Debug logging
-  useEffect(() => {
-    if (open) {
-      console.log("AddCardDialog state:", {
-        nickname: nickname.trim(),
-        statementDate,
-        dueDate,
-        isPending,
-        isFormValid,
-        buttonShouldBeEnabled: !isPending && isFormValid
-      });
-    }
-  }, [open, nickname, statementDate, dueDate, isPending, isFormValid]);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

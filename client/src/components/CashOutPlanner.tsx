@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Loader2, AlertCircle } from "lucide-react";
 import { formatCurrency, parseAmount } from "@/lib/currency";
+import { sumMoney } from "@shared/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface CardOption {
@@ -134,7 +135,7 @@ export function CashOutPlanner({
     handleWithdrawalChange(cardId, parsedValue);
   };
 
-  const totalWithdrawal = Object.values(withdrawals).reduce((sum, val) => sum + val, 0);
+  const totalWithdrawal = sumMoney(Object.values(withdrawals));
   const totalCoverage = totalWithdrawal;
   const hasErrors = Object.keys(errors).length > 0;
   const isValid = !hasErrors;

@@ -2,6 +2,7 @@
 // migrations: card-bill payments, cash-outs, next month, transactions and uniqueness.
 import { describe, it, expect, beforeAll, vi, afterEach } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = ""; // dev-auth mode: /api/login signs in a demo user
@@ -28,7 +29,7 @@ const USER = "demo-user-123";
 
 beforeAll(async () => {
   const app = await createApp();
-  me = request.agent(app);
+  me = await withCsrf(request.agent(app));
   expect((await me.get("/api/login")).status).toBe(302);
 });
 
@@ -36,7 +37,7 @@ afterEach(() => vi.restoreAllMocks());
 
 async function newCard(nickname: string, availableLimit = "1000") {
   const res = await me.post("/api/cards").send({ nickname, statementDay: 5, dueDay: 25, dayDifference: 20, availableLimit });
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(201);
   return res.body.card.id as string;
 }
 async function cardLimit(id: string) {
@@ -44,7 +45,7 @@ async function cardLimit(id: string) {
   return res.body.cards.find((c: any) => c.id === id).availableLimit as string;
 }
 async function statementFor(cardId: string, year: number, month: number) {
-  const res = await me.get(`/api/cards/${cardId}/statements?year=${year}&month=${month}`);
+  const res = await me.post(`/api/cards/${cardId}/statements`).send({ year, month });
   expect(res.status).toBe(200);
   return res.body.statements.find((s: any) => s.year === year && s.month === month);
 }
@@ -83,9 +84,18 @@ describe("uniqueness under concurrent requests", () => {
     expect(await budgetRows(2031, 1)).toHaveLength(1);
   });
 
+  it("GET statements only reads: a fresh card gets no rows (F-008)", async () => {
+    const cardId = await newCard("Read Only Card");
+    const res = await me.get(`/api/cards/${cardId}/statements`);
+    expect(res.status).toBe(200);
+    expect(res.body.statements).toEqual([]);
+    const rows = await db.select().from(schema.cardStatements).where(eq(schema.cardStatements.cardId, cardId));
+    expect(rows).toHaveLength(0);
+  });
+
   it("parallel statement loads make one statement per month", async () => {
     const cardId = await newCard("Parallel Card");
-    await Promise.all(Array.from({ length: 4 }, () => me.get(`/api/cards/${cardId}/statements?year=2031&month=2`)));
+    await Promise.all(Array.from({ length: 4 }, () => me.post(`/api/cards/${cardId}/statements`).send({ year: 2031, month: 2 })));
     const rows = await db.select().from(schema.cardStatements).where(eq(schema.cardStatements.cardId, cardId));
     expect(rows.map((r) => `${r.year}-${r.month}`).sort()).toEqual(["2031-1", "2031-2"]);
   });
@@ -102,7 +112,7 @@ describe("card bill payment", () => {
     await addPaidIncome(2032, 3, "500");
 
     const bill = await me.post("/api/budgets/2032/3/expenses").send({ label: "Bill", amount: "300.10", statementId: statement.id });
-    expect(bill.status).toBe(200);
+    expect(bill.status).toBe(201);
     const billId = bill.body.expense.id;
     expect((await statementFor(cardId, 2032, 3)).totalDue).toBe("300.10");
 
@@ -219,13 +229,18 @@ describe("cash-out", () => {
     expect(Number(after.body.budget.balanceUsed)).toBe(0);
   });
 
-  it("confirming and un-confirming a cash-out income moves the card limit", async () => {
+  it("un-confirming and re-confirming a cash-out income moves the card limit", async () => {
     const cardId = await newCard("Toggle Card", "1000");
-    const inc = await me.post("/api/budgets/2033/2/incomes").send({ source: "Cash-out – Toggle Card", amount: "250" });
-    await me.patch(`/api/incomes/${inc.body.income.id}/status`).send({ status: "done" });
+    await me.post("/api/budgets/2033/2/cash-out").send({ withdrawals: [{ cardId, amount: 250 }] });
     expect(await cardLimit(cardId)).toBe("750.00");
-    await me.patch(`/api/incomes/${inc.body.income.id}/status`).send({ status: "pending" });
+    const month = await me.get("/api/budgets/2033/2");
+    const cashOut = month.body.incomes.find((i: any) => i.cashOutCardId === cardId);
+    expect(cashOut).toMatchObject({ status: "done", source: "Cash-out – Toggle Card" });
+
+    await me.patch(`/api/incomes/${cashOut.id}/status`).send({ status: "pending" });
     expect(await cardLimit(cardId)).toBe("1000.00");
+    await me.patch(`/api/incomes/${cashOut.id}/status`).send({ status: "done" });
+    expect(await cardLimit(cardId)).toBe("750.00");
   });
 });
 
@@ -238,7 +253,7 @@ describe("recurring items and next month", () => {
 
     expect((await me.get("/api/budgets/2034/2")).body.exists).toBe(false);
     const res = await me.post("/api/budgets/2034/1/create-next");
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
 
     const next = await me.get("/api/budgets/2034/2");
     expect(next.body.exists).toBe(true);
@@ -270,13 +285,26 @@ describe("recurring items and next month", () => {
 describe("loans the user owes", () => {
   async function loan(body: Record<string, unknown>) {
     const res = await me.post("/api/loans").send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     return res.body.loan;
   }
   async function loanById(id: string) {
     const res = await me.get("/api/loans");
     return res.body.loans.find((l: any) => l.id === id);
   }
+
+  it("un-paying never takes a loan's paid amount below zero (F-014)", async () => {
+    const l = await loan({ loanType: "PERSON", name: "Clamp Loan", totalAmount: "1000" });
+    await addPaidIncome(2036, 1, "500");
+    const exp = await me.post("/api/budgets/2036/1/expenses").send({ label: "Clamp", amount: "300", linkedLoanId: l.id });
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "done" });
+    expect((await loanById(l.id)).paidAmount).toBe("300.00");
+
+    // The user corrects "already paid" to 0, then un-pays the instalment.
+    await me.patch(`/api/loans/${l.id}`).send({ loanType: "PERSON", name: "Clamp Loan", totalAmount: "1000", paidAmount: "0" });
+    expect((await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "pending" })).status).toBe(200);
+    expect((await loanById(l.id)).paidAmount).toBe("0.00");
+  });
 
   it("a person loan with no installment: paying through an expense counts towards it", async () => {
     const chand = await loan({ loanType: "PERSON", name: "chand bhai", totalAmount: "100000", paidAmount: "20000" });
@@ -325,7 +353,7 @@ describe("loans the user owes", () => {
 describe("to receive", () => {
   async function entry(body: Record<string, unknown>) {
     const res = await me.post("/api/receivables").send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     return res.body.receivable;
   }
 
@@ -369,5 +397,135 @@ describe("to receive", () => {
     expect(list.map((r: any) => r.name)).toEqual(["B", "A2"]);
     expect((await me.delete(`/api/receivables/${a.id}`)).status).toBe(200);
     expect((await me.delete(`/api/receivables/${a.id}`)).status).toBe(404);
+  });
+});
+
+describe("paid and received dates use the user's local date (F-002b)", () => {
+  // The client's "today" may be the UTC date's neighbour (UTC+5 after 19:00 UTC, or west of UTC).
+  const utcToday = () => new Date().toISOString().slice(0, 10);
+  const shift = (date: string, days: number) => {
+    const d = new Date(`${date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it("records the date the client sends when marking an income paid", async () => {
+    const tomorrow = shift(utcToday(), 1); // e.g. 02:00 in Pakistan while it is still yesterday in UTC
+    const res = await me.post("/api/budgets/2031/3/incomes").send({ source: "Salary", amount: "100" });
+    expect((await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done", clientDate: tomorrow })).status).toBe(200);
+    const [row] = await db.select().from(schema.incomes).where(eq(schema.incomes.id, res.body.income.id));
+    expect(row.paidDate).toBe(tomorrow);
+  });
+
+  it("records the client's date for an expense and for a received payment", async () => {
+    const yesterday = shift(utcToday(), -1);
+    const exp = await me.post("/api/budgets/2031/3/expenses").send({ label: "Rent", amount: "50" });
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "done", clientDate: yesterday });
+    const [expense] = await db.select().from(schema.expenses).where(eq(schema.expenses.id, exp.body.expense.id));
+    expect(expense.paidDate).toBe(yesterday);
+
+    const rec = await me.post("/api/receivables").send({ name: "Zara F-002b", totalAmount: "300" });
+    await me.post(`/api/receivables/${rec.body.receivable.id}/payments`).send({ amount: "100", year: 2031, month: 4, clientDate: yesterday });
+    const [income] = await db.select().from(schema.incomes).where(eq(schema.incomes.source, "Received – Zara F-002b"));
+    expect(income.paidDate).toBe(yesterday);
+  });
+
+  it("rejects a date that is not today anywhere (no backdating)", async () => {
+    const res = await me.post("/api/budgets/2031/3/incomes").send({ source: "Bonus", amount: "10" });
+    const backdated = await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done", clientDate: shift(utcToday(), -3) });
+    expect(backdated.status).toBe(400);
+    expect(backdated.body.message).toMatch(/today/);
+  });
+
+  it("falls back to the server's UTC date when the client sends none", async () => {
+    const res = await me.post("/api/budgets/2031/3/incomes").send({ source: "Gift", amount: "10" });
+    await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done" });
+    const [row] = await db.select().from(schema.incomes).where(eq(schema.incomes.id, res.body.income.id));
+    expect(row.paidDate).toBe(utcToday());
+  });
+});
+
+describe("cash-outs stay linked to their card (F-003)", () => {
+  const cardBody = (nickname: string) => ({ nickname, statementDay: 5, dueDay: 25, dayDifference: 20, availableLimit: "1000" });
+
+  it("reset restores the limit even after the card was renamed", async () => {
+    const id = await newCard("Before Rename", "1000");
+    await me.post("/api/budgets/2035/1/cash-out").send({ withdrawals: [{ cardId: id, amount: 400 }] });
+    expect(await cardLimit(id)).toBe("600.00");
+
+    expect((await me.patch(`/api/cards/${id}`).send({ ...cardBody("After Rename"), availableLimit: "600" })).status).toBe(200);
+    expect((await me.delete("/api/budgets/2035/1/cash-out")).status).toBe(200);
+    expect(await cardLimit(id)).toBe("1000.00");
+  });
+
+  it("un-confirming a renamed card's cash-out still gives the money back to that card", async () => {
+    const id = await newCard("Old Name", "1000");
+    await me.post("/api/budgets/2035/2/cash-out").send({ withdrawals: [{ cardId: id, amount: 250 }] });
+    await me.patch(`/api/cards/${id}`).send({ ...cardBody("New Name"), availableLimit: "750" });
+    const month = await me.get("/api/budgets/2035/2");
+    const cashOut = month.body.incomes.find((i: any) => i.cashOutCardId === id);
+    await me.patch(`/api/incomes/${cashOut.id}/status`).send({ status: "pending" });
+    expect(await cardLimit(id)).toBe("1000.00");
+  });
+
+  it("an income merely named like a cash-out does not touch any card limit", async () => {
+    const id = await newCard("Lookalike", "1000");
+    const res = await me.post("/api/budgets/2035/3/incomes").send({ source: "Cash-out – Lookalike", amount: "300" });
+    await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done" });
+    expect(await cardLimit(id)).toBe("1000.00");
+    await me.delete(`/api/incomes/${res.body.income.id}`);
+    expect(await cardLimit(id)).toBe("1000.00");
+  });
+});
+
+describe("dashboard in one request (F-012)", () => {
+  it("returns the month, cards, loans, receivables and whether next month exists", async () => {
+    const cardId = await newCard("Dash Card", "700");
+    await me.post("/api/loans").send({ loanType: "PERSON", name: "Dash Loan", totalAmount: "100" });
+    await me.post("/api/receivables").send({ name: "Dash Friend", totalAmount: "50" });
+    await me.post("/api/budgets/2038/1/incomes").send({ source: "Dash Pay", amount: "10" });
+    await me.post("/api/budgets/2038/1/create-next");
+
+    const res = await me.get("/api/dashboard/2038/1");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ exists: true, nextMonthExists: true });
+    expect(res.body.incomes.map((i: any) => i.source)).toContain("Dash Pay");
+    expect(res.body.cards.find((c: any) => c.id === cardId).availableLimit).toBe("700.00");
+    expect(res.body.loans.map((l: any) => l.name)).toContain("Dash Loan");
+    expect(res.body.receivables.map((r: any) => r.name)).toContain("Dash Friend");
+    expect(res.body.totals).toHaveProperty("balance");
+
+    const empty = await me.get("/api/dashboard/2039/6");
+    expect(empty.body).toMatchObject({ exists: false, nextMonthExists: false, incomes: [], expenses: [] });
+  });
+
+  it("validates the month and requires a session", async () => {
+    expect((await me.get("/api/dashboard/2038/13")).status).toBe(400);
+    expect((await request(await createApp()).get("/api/dashboard/2038/1")).status).toBe(401);
+  });
+});
+
+describe("cash-out and card edits run a fixed number of statements (F-017)", () => {
+  it("withdrawing from three cards updates all limits in one statement", async () => {
+    const [a, b, c] = [await newCard("Batch A", "500"), await newCard("Batch B", "500"), await newCard("Batch C", "500")];
+    const single = vi.spyOn(DatabaseStorage.prototype, "adjustCardLimit");
+    const batch = vi.spyOn(DatabaseStorage.prototype, "adjustCardLimits");
+
+    const res = await me.post("/api/budgets/2040/1/cash-out").send({
+      withdrawals: [{ cardId: a, amount: 100 }, { cardId: b, amount: 50.25 }, { cardId: c, amount: 10 }, { cardId: a, amount: 0.75 }],
+    });
+    expect(res.status).toBe(200);
+    expect(single).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect([await cardLimit(a), await cardLimit(b), await cardLimit(c)]).toEqual(["399.25", "449.75", "490.00"]);
+
+    // One income per card, the repeated card's amounts added together.
+    const month = await me.get("/api/budgets/2040/1");
+    // (The month view's relational query returns amounts as JSON numbers: compare values.)
+    const byCard = Object.fromEntries(month.body.incomes.map((i: any) => [i.cashOutCardId, Number(i.amount)]));
+    expect(byCard).toMatchObject({ [a]: 100.75, [b]: 50.25, [c]: 10 });
+
+    expect((await me.delete("/api/budgets/2040/1/cash-out")).status).toBe(200);
+    expect([await cardLimit(a), await cardLimit(b), await cardLimit(c)]).toEqual(["500.00", "500.00", "500.00"]);
   });
 });

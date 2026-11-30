@@ -1,3 +1,4 @@
+import { csrfHeaders } from "./csrf";
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
 async function throwIfResNotOk(res: Response) {
@@ -12,9 +13,10 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
+  const csrf = method === "GET" ? {} : await csrfHeaders();
   const res = await fetch(url, {
     method,
-    headers: data ? { "Content-Type": "application/json" } : {},
+    headers: { ...(data ? { "Content-Type": "application/json" } : {}), ...csrf },
     body: data ? JSON.stringify(data) : undefined,
     credentials: "include",
   });

@@ -71,6 +71,25 @@ export function assertAuthConfigured(env: NodeJS.ProcessEnv = process.env): "sup
   return "dev";
 }
 
+/** What sign-up tells the browser when the email may need confirming (or already exists). */
+export const SIGNUP_CHECK_EMAIL = {
+  message: "Signup successful. Please check your email to verify your account, then log in.",
+  emailConfirmationRequired: true,
+} as const;
+
+/**
+ * The response for a failed Supabase sign-up. "Already registered" gets the same
+ * answer as a new account, so sign-up does not reveal which emails exist
+ * (audit finding F-005); other errors (e.g. a weak password) are shown as they are.
+ */
+export function signupErrorResponse(error: { message: string }): { status: number; body: Record<string, unknown> } {
+  if (/already (been )?registered|already exists|user_already_exists/i.test(error.message)) {
+    console.warn("Signup for an existing email (answered like a new account)");
+    return { status: 200, body: { ...SIGNUP_CHECK_EMAIL } };
+  }
+  return { status: 400, body: { message: error.message } };
+}
+
 export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): string {
   const secret = env.SESSION_SECRET;
   if (secret && secret.length >= 32) return secret;
@@ -81,18 +100,37 @@ export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): stri
   return randomBytes(32).toString("hex");
 }
 
+/**
+ * Session store settings (audit finding F-009). By default connect-pg-simple runs an
+ * UPDATE on every request (touch) and keeps a prune timer per instance. Touch only
+ * moves the row's expiry, not the cookie's (that changes when the session is saved:
+ * login, token refresh), so it is turned off; expired rows are pruned at sign-in.
+ */
+export const SESSION_STORE_OPTIONS = (ttlMs: number) => ({
+  pool, // reuse the app's pool: one set of connections per instance
+  createTableIfMissing: false,
+  ttl: ttlMs / 1000, // seconds
+  tableName: "sessions",
+  disableTouch: true,
+  pruneSessionInterval: false as const,
+});
+
+/** Deletes expired sessions (indexed on expire). Never fails the request that triggers it. */
+export async function pruneExpiredSessions(db: { query: (q: string) => Promise<unknown> } = pool): Promise<void> {
+  try {
+    await db.query("DELETE FROM sessions WHERE expire < now()");
+  } catch (err) {
+    console.warn("Session prune failed:", (err as Error).message);
+  }
+}
+
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
   const PgStore = connectPg(session);
   return session({
     name: "nb.sid",
     secret: resolveSessionSecret(),
-    store: new PgStore({
-      pool, // reuse the app's pool: one set of connections per instance
-      createTableIfMissing: false,
-      ttl: sessionTtl,
-      tableName: "sessions",
-    }),
+    store: new PgStore(SESSION_STORE_OPTIONS(sessionTtl)),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -111,6 +149,7 @@ function logIn(req: Request, user: SessionUser): Promise<void> {
       if (err) return reject(err);
       (req.session as any).user = user;
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
+      void pruneExpiredSessions();
     });
   });
 }
@@ -147,7 +186,6 @@ const resetBody = z.object({ password, accessToken: z.string().min(1).max(4096) 
 const changePasswordBody = z.object({ currentPassword: z.string().min(1).max(72), newPassword: password });
 
 export async function setupAuth(app: Express) {
-  app.set("trust proxy", 1);
   app.use(getSession());
 
   const mode = assertAuthConfigured();
@@ -159,6 +197,7 @@ export async function setupAuth(app: Express) {
     app.get("/api/login", authLimiter, async (req, res, next) => {
       try {
         const devUser = { id: "demo-user-123", email: "demo@example.com", firstName: "Demo", lastName: "User" };
+        // nosemgrep: kit.get-handler-writes -- development-only demo login; production refuses to start without Supabase (assertAuthConfigured)
         await storage.upsertUser({ ...devUser, profileImageUrl: null });
         await logIn(req, { id: devUser.id, email: devUser.email });
         res.redirect("/");
@@ -166,7 +205,7 @@ export async function setupAuth(app: Express) {
         next(err);
       }
     });
-    app.get("/api/logout", (req, res) => req.session.destroy(() => res.redirect("/")));
+    registerLogout(app);
     app.post("/api/auth/signup", (_req, res) =>
       res.status(400).json({ message: "Signup is disabled in development mode. Use /api/login instead." }),
     );
@@ -182,8 +221,17 @@ export async function setupAuth(app: Express) {
         password,
         options: { data: { first_name: firstName, last_name: lastName } },
       });
-      if (error) return res.status(400).json({ message: error.message });
+      if (error) {
+        const { status, body } = signupErrorResponse(error);
+        return res.status(status).json(body);
+      }
       if (!data.user) return res.status(400).json({ message: "Failed to create user" });
+      // With email confirmation on, Supabase answers an existing email with a fake user
+      // that has no identities. Don't store it (its email would collide with the real
+      // row and turn into a 500); answer exactly like a new account (F-005).
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return res.json(SIGNUP_CHECK_EMAIL);
+      }
 
       await storage.upsertUser({
         id: data.user.id,
@@ -204,10 +252,7 @@ export async function setupAuth(app: Express) {
         });
         return res.json({ message: "Signup successful", user: { id: data.user.id, email: data.user.email } });
       }
-      res.json({
-        message: "Signup successful. Please check your email to verify your account, then log in.",
-        emailConfirmationRequired: true,
-      });
+      res.json(SIGNUP_CHECK_EMAIL);
     } catch (err) {
       next(err);
     }
@@ -321,11 +366,23 @@ export async function setupAuth(app: Express) {
   // The client sends users here on 401; show the login page.
   app.get("/api/login", (_req, res) => res.redirect("/login"));
 
-  app.get("/api/logout", (req, res) => {
-    req.session.destroy(() => {
+  registerLogout(app);
+}
+
+/**
+ * Logout is a POST (covered by the app's cross-site request check), so a link or
+ * image on another site can't sign the user out (audit finding F-026). GET answers 405.
+ */
+function registerLogout(app: Express) {
+  app.post("/api/logout", (req, res, next) => {
+    req.session.destroy((err) => {
+      if (err) return next(err);
       res.clearCookie("nb.sid");
-      res.redirect("/");
+      res.status(204).end();
     });
+  });
+  app.get("/api/logout", (_req, res) => {
+    res.set("Allow", "POST").status(405).json({ message: "Use POST to log out" });
   });
 }
 
@@ -352,53 +409,55 @@ function cacheToken(accessToken: string, userId: string, email: string) {
   tokenCache.set(accessToken, { userId, email, expiresAt: Date.now() + TOKEN_CACHE_TTL });
 }
 
+type AuthUser = { id: string; email: string };
+type AuthFailure = { failure: string };
+
+/** The user whose access token this is (cached for a few minutes), or null if Supabase rejects it. */
+async function userForToken(client: SupabaseClient, accessToken: string): Promise<AuthUser | null> {
+  const cached = getCachedToken(accessToken);
+  if (cached) return cached;
+  const { data, error } = await client.auth.getUser(accessToken);
+  if (error || !data.user) return null;
+  cacheToken(accessToken, data.user.id, data.user.email!);
+  return { id: data.user.id, email: data.user.email! };
+}
+
+/** Uses the refresh token once; on success the session carries the new tokens. */
+async function refreshSessionUser(client: SupabaseClient, req: any, sessionUser: SessionUser): Promise<AuthUser | null> {
+  if (!sessionUser.refreshToken) return null;
+  const { data, error } = await client.auth.refreshSession({ refresh_token: sessionUser.refreshToken });
+  if (error || !data.session || !data.user) return null;
+  req.session.user = {
+    id: data.user.id,
+    email: data.user.email!,
+    accessToken: data.session.access_token,
+    refreshToken: data.session.refresh_token,
+  };
+  return { id: data.user.id, email: data.user.email! };
+}
+
+/** Who the request belongs to, or why it isn't authenticated. */
+async function authenticate(req: any): Promise<AuthUser | AuthFailure> {
+  const sessionUser: SessionUser | undefined = req.session?.user;
+  const client = getSupabaseClient();
+  if (!client) {
+    // Dev-only mode (setupAuth refuses to start like this in production).
+    return sessionUser && !isProduction() ? { id: sessionUser.id, email: sessionUser.email } : { failure: "Unauthorized" };
+  }
+  // A session without a Supabase token is never trusted in Supabase mode.
+  if (!sessionUser?.accessToken) return { failure: "Unauthorized" };
+  return (
+    (await userForToken(client, sessionUser.accessToken)) ??
+    (await refreshSessionUser(client, req, sessionUser)) ?? { failure: "Session expired. Please log in again." }
+  );
+}
+
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
   try {
-    const sessionUser: SessionUser | undefined = req.session?.user;
-    const supabaseClient = getSupabaseClient();
-
-    if (!supabaseClient) {
-      // Dev-only mode (setupAuth refuses to start like this in production).
-      if (sessionUser && !isProduction()) {
-        req.supabaseUser = { id: sessionUser.id, email: sessionUser.email };
-        return next();
-      }
-      return res.status(401).json({ message: "Unauthorized" });
-    }
-
-    // A session without a Supabase token is never trusted in Supabase mode.
-    if (!sessionUser?.accessToken) return res.status(401).json({ message: "Unauthorized" });
-
-    const cached = getCachedToken(sessionUser.accessToken);
-    if (cached) {
-      req.supabaseUser = cached;
-      return next();
-    }
-
-    const { data, error } = await supabaseClient.auth.getUser(sessionUser.accessToken);
-    if (!error && data.user) {
-      req.supabaseUser = { id: data.user.id, email: data.user.email! };
-      cacheToken(sessionUser.accessToken, data.user.id, data.user.email!);
-      return next();
-    }
-
-    // Access token expired: try the refresh token once.
-    if (sessionUser.refreshToken) {
-      const { data: refreshData, error: refreshError } = await supabaseClient.auth.refreshSession({
-        refresh_token: sessionUser.refreshToken,
-      });
-      if (!refreshError && refreshData.session && refreshData.user) {
-        req.session.user = {
-          id: refreshData.user.id,
-          email: refreshData.user.email!,
-          accessToken: refreshData.session.access_token,
-          refreshToken: refreshData.session.refresh_token,
-        };
-        req.supabaseUser = { id: refreshData.user.id, email: refreshData.user.email! };
-        return next();
-      }
-    }
-    return res.status(401).json({ message: "Session expired. Please log in again." });
+    const result = await authenticate(req);
+    if ("failure" in result) return res.status(401).json({ message: result.failure });
+    req.supabaseUser = result;
+    next();
   } catch (err) {
     next(err);
   }

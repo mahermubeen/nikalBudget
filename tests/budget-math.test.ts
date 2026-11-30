@@ -107,3 +107,26 @@ describe("log sanitising", () => {
     expect(sanitizeForLog("/api/" + "a".repeat(500))).toHaveLength(200);
   });
 });
+
+describe("money is added in whole cents (F-004)", () => {
+  it("sums 2-decimal amounts exactly", async () => {
+    const { sumMoney } = await import("@shared/money");
+    expect(sumAmounts([{ amount: "0.10" }, { amount: "0.20" }])).toBe(0.3);
+    expect(sumMoney(["0.10", "0.20", "0.70"])).toBe(1);
+    expect(sumMoney([1000.1, 2000.2])).toBe(3000.3);
+    expect(sumMoney(["", null, undefined, "abc", "5"])).toBe(5);
+  });
+
+  it("computeTotals has no floating-point tails", () => {
+    const t = computeTotals(
+      [inc("0.10", "done"), inc("0.20", "done")],
+      [exp("0.10", "CARD_BILL", "done"), exp("0.05", "REGULAR", "pending")],
+      { balanceUsed: "0.30" },
+    );
+    expect(t.incomeTotal).toBe(0.3);
+    expect(t.balance).toBe(0.2);
+    expect(t.afterCardPayments).toBe(0.2);
+    expect(t.balanceUsed).toBe(0.3);
+    expect(t.totalExpenses).toBe(0.15);
+  });
+});

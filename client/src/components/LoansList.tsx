@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, Landmark, User, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { formatDate } from "@/lib/dateUtils";
-import { debtProgress, nextLoanPayment } from "@/lib/debt";
+import { debtProgress, nextLoanPayment, totalOwed } from "@/lib/debt";
 import { SortableList } from "@/components/SortableList";
 import { DebtProgress } from "@/components/DebtProgress";
 import type { Loan } from "@shared/schema";
@@ -19,11 +19,7 @@ interface LoansListProps {
 
 /** Money the user owes: bank installment loans and people. */
 export function LoansList({ loans, currencyCode, onAdd, onEdit, onDelete, onReorder }: LoansListProps) {
-  // What's still owed; older loans without a total count their installment.
-  const owed = loans.reduce((sum, loan) => {
-    const progress = debtProgress(loan.totalAmount, loan.paidAmount);
-    return sum + (progress ? progress.remaining : Number(loan.installmentAmount || 0));
-  }, 0);
+  const owed = totalOwed(loans); // in cents (F-004)
 
   return (
     <Card>

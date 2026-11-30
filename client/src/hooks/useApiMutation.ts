@@ -30,7 +30,8 @@ export type ApiMutationOptions<V> = {
   /** Show the server's own 4xx message (e.g. "Insufficient balance ...") instead of errorMessage. */
   errorTitle?: string;
   successToast?: string;
-  onSuccess?: (vars: V) => void;
+  /** Runs after the server answered 2xx; `data` is the parsed JSON body (if any). */
+  onSuccess?: (vars: V, data: unknown) => void;
   /** Apply the change to the cache immediately; rolled back if the request fails. */
   optimistic?: Optimistic<V>;
 };
@@ -44,7 +45,12 @@ export function useApiMutation<V = void>(options: ApiMutationOptions<V>) {
   const fallbackError = createMutationErrorHandler({ toast, errorMessage: options.errorMessage });
 
   return useMutation<unknown, Error, V, { previous?: unknown }>({
-    mutationFn: options.request,
+    mutationFn: async (vars) => {
+      const res = await options.request(vars);
+      // apiRequest resolves to a Response: hand the JSON body to onSuccess.
+      if (res instanceof Response && res.headers.get("content-type")?.includes("json")) return res.json();
+      return res;
+    },
     onMutate: async (vars) => {
       const opt = options.optimistic;
       if (!opt) return {};
@@ -53,8 +59,8 @@ export function useApiMutation<V = void>(options: ApiMutationOptions<V>) {
       if (previous !== undefined) queryClient.setQueryData(opt.key, opt.update(previous, vars));
       return { previous };
     },
-    onSuccess: (_data, vars) => {
-      options.onSuccess?.(vars);
+    onSuccess: (data, vars) => {
+      options.onSuccess?.(vars, data);
       if (options.successToast) toast({ title: options.successToast });
     },
     onError: (error, _vars, context) => {

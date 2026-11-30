@@ -5,6 +5,10 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # Wait before taking a new release: compromised or broken versions are usually
+    # pulled within days (audit finding F-028).
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       # Packages that only work at matching versions arrive in one PR (a lone
@@ -25,6 +29,10 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # Wait before taking a new release: compromised or broken versions are usually
+    # pulled within days (audit finding F-028).
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:

@@ -49,7 +49,9 @@ These rules apply to every AI agent and human working in this repo. Details live
 | Topic | File |
 |---|---|
 | Clean code, OOP/SOLID, error handling, typing | `docs/standards/CODE_QUALITY.md` |
-| Data structures, algorithm patterns, complexity, frontend performance | `docs/standards/DSA_PERFORMANCE.md` |
+| Data structures, algorithm patterns, complexity | `docs/standards/DSA_PERFORMANCE.md` |
+| Frontend: bundles, data fetching, rendering, SSR, PWA, mobile performance | `docs/standards/FRONTEND.md` |
+| API call speed, server runtime, serverless/regions, caching layers, measuring | `docs/standards/PERFORMANCE.md` |
 | Schema, constraints, migrations, transactions, RLS, indexes | `docs/standards/DATABASE.md` |
 | Caching, rate limiting, queues, scaling, distributed systems | `docs/standards/SYSTEM_DESIGN.md` |
 | REST API design, status codes, errors, client → backend → service | `docs/standards/API_DESIGN.md` |
@@ -57,9 +59,24 @@ These rules apply to every AI agent and human working in this repo. Details live
 | Security checklist (OWASP web, API, LLM, mobile) | `docs/standards/SECURITY_CHECKLIST.md` |
 | AI/LLM features: evals, RAG, agents, cost caps, prompt injection | `docs/standards/AI_FEATURES.md` |
 | Hostile-user pass before release | `docs/standards/BREAK_IT.md` |
+| Line-by-line review checklist (what "reviewed" means), severity levels | `docs/standards/REVIEW_CHECKLIST.md` |
 | Self-review before "done" | `docs/standards/REVIEW.md` |
 | Before making a repo public | `docs/standards/PUBLIC_REPO_CHECKLIST.md` |
 | Before shipping to production | `docs/standards/PRODUCTION_READINESS.md` |
+
+### Which standards apply
+`REVIEW_CHECKLIST.md`, `CODE_QUALITY.md`, `DSA_PERFORMANCE.md`, `SYSTEM_DESIGN.md` (Part 4 for existing systems), `TESTING.md`, `SECURITY_CHECKLIST.md` and `REVIEW.md` apply to every repo. Add these by app type (a repo is often several):
+| App type | Also apply |
+|---|---|
+| Website / web app (React, Next.js, Vue, Svelte, ...) | `FRONTEND.md` §1–6, §9 (public pages), §10 (UX), `PERFORMANCE.md` §2, §6 |
+| PWA | the web row + `FRONTEND.md` §7 |
+| Mobile (React Native / Expo / Flutter) | `FRONTEND.md` §3, §8, §10, `SECURITY_CHECKLIST.md` §9 |
+| HTTP API / backend | `API_DESIGN.md`, `PERFORMANCE.md`, `SYSTEM_DESIGN.md` |
+| Serverless / edge deploy | `PERFORMANCE.md` §4 |
+| Database | `DATABASE.md` |
+| AI / LLM feature | `AI_FEATURES.md` |
+| CLI / library | `CODE_QUALITY.md` (public API, errors), `TESTING.md`; `PERFORMANCE.md` §3 if long-running |
+| Going public / to production | `PUBLIC_REPO_CHECKLIST.md` / `PRODUCTION_READINESS.md`, `BREAK_IT.md` |
 
 ### Starting a new project from scratch
 Set these up in the first commit, before features, so every later change is checked:
@@ -75,6 +92,8 @@ Set these up in the first commit, before features, so every later change is chec
 scripts/check.sh            # fast gate: secrets, format, lint, types, unit tests
 scripts/check.sh --full     # + build, e2e, dependency audit, SAST, history secret scan
 scripts/public-ready.sh     # is this repo safe to make public?
+scripts/project-map.sh      # what is this project? stacks, tree, entry points, routes, tables, services
 ```
+Full audit → fix loop (Claude Code): `/repo-audit` reviews every file line by line against `docs/standards/REVIEW_CHECKLIST.md` and writes `reports/findings-<date>.md`; `/repo-fix` fixes them one by one. Other agents follow the same two skill files in `.claude/skills/`.
 Per-project settings for the gate live in `.checkrc`.
 <!-- END:ai-repo-kit -->

@@ -3,6 +3,7 @@
 // ids the attacker knows. Every attempt must fail and leave the victim's rows untouched.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import request from "supertest";
+import { withCsrf } from "./helpers/csrf";
 
 process.env.NODE_ENV = "test";
 process.env.SUPABASE_URL = ""; // force dev-auth mode even if a local .env exists
@@ -76,7 +77,7 @@ beforeAll(async () => {
   v.receivable = receivable.id;
   Object.assign(v, { card: card.id, loan: loan.id, budget: budget.id, income: income.id, statement: statement.id, expense: expense.id });
 
-  attacker = request.agent(app);
+  attacker = await withCsrf(request.agent(app)); // like the browser app: sends the CSRF token
   const login = await attacker.get("/api/login");
   expect(login.status).toBe(302);
 });
@@ -105,6 +106,7 @@ describe("another user's data cannot be changed or read", () => {
     ["DELETE receivable", () => attacker.delete(`/api/receivables/${v.receivable}`), 404],
     ["record payment on receivable", () => attacker.post(`/api/receivables/${v.receivable}/payments`).send({ amount: "1", year: 2026, month: 1 }), 404],
     ["GET card statements", () => attacker.get(`/api/cards/${v.card}/statements`), 404],
+    ["POST card statements", () => attacker.post(`/api/cards/${v.card}/statements`).send({ year: 2026, month: 3 }), 404],
     ["PATCH loan", () => attacker.patch(`/api/loans/${v.loan}`).send({ name: "x", installmentAmount: "1", nextDueDate: "2026-01-01" }), 404],
     ["DELETE loan", () => attacker.delete(`/api/loans/${v.loan}`), 404],
     ["PATCH income", () => attacker.patch(`/api/incomes/${v.income}`).send({ source: "x", amount: "1" }), 404],
@@ -173,7 +175,7 @@ describe("own data still works", () => {
     const created = await attacker
       .post("/api/cards")
       .send({ nickname: "My Card", statementDay: 3, dueDay: 23, dayDifference: 20, availableLimit: "1000" });
-    expect(created.status).toBe(200);
+    expect(created.status).toBe(201);
     const id = created.body.card.id;
 
     const updated = await attacker
@@ -212,15 +214,15 @@ describe("own data still works", () => {
       .post("/api/cards")
       .send({ nickname: "Bill Card", statementDay: 5, dueDay: 25, dayDifference: 20 });
     const cardId = created.body.card.id;
-    const statements = await attacker.get(`/api/cards/${cardId}/statements?year=2026&month=3`);
+    const statements = await attacker.post(`/api/cards/${cardId}/statements`).send({ year: 2026, month: 3 });
     expect(statements.status).toBe(200);
     const march = statements.body.statements.find((s: any) => s.year === 2026 && s.month === 3);
 
     const res = await attacker.post("/api/budgets/2026/3/expenses").send({ label: "Bill", amount: "250.5", statementId: march.id });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     expect(res.body.expense).toMatchObject({ kind: "CARD_BILL", amount: "250.50" });
 
-    const after = await attacker.get(`/api/cards/${cardId}/statements?year=2026&month=3`);
+    const after = await attacker.get(`/api/cards/${cardId}/statements`);
     expect(after.body.statements.find((s: any) => s.id === march.id).totalDue).toBe("250.50");
   });
 });
@@ -270,7 +272,7 @@ describe("CSRF defence (Origin / Fetch Metadata)", () => {
       .set("Origin", "https://app.example")
       .set("Sec-Fetch-Site", "same-origin")
       .send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
   });
 
   it("allows same-origin browser requests", async () => {
@@ -280,11 +282,22 @@ describe("CSRF defence (Origin / Fetch Metadata)", () => {
       .set("Origin", "https://app.example")
       .set("Sec-Fetch-Site", "same-origin")
       .send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
   });
 
   it("does not affect safe methods from other sites", async () => {
     const res = await attacker.get("/api/cards").set("Origin", "https://evil.example");
     expect(res.status).toBe(200);
+  });
+});
+
+describe("dashboard isolation (F-012)", () => {
+  it("shows only the caller's cards, loans and receivables", async () => {
+    const res = await attacker.get("/api/dashboard/2026/1");
+    expect(res.status).toBe(200);
+    const ids = [...res.body.cards, ...res.body.loans, ...res.body.receivables].map((x: any) => x.id);
+    expect(ids).not.toContain(v.card);
+    expect(ids).not.toContain(v.loan);
+    expect(ids).not.toContain(v.receivable);
   });
 });

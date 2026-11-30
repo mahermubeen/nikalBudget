@@ -6,7 +6,6 @@ import {
   idParam,
   cardIdParam,
   yearMonthParams,
-  yearMonthQuery,
   currencyBody,
   profileBody,
   cardBody,
@@ -105,7 +104,7 @@ export async function registerRoutes(app: Express): Promise<void> {
         ...req.body,
         firstStatementDate: req.body.firstStatementDate || undefined,
       });
-      res.json({ card });
+      res.status(201).json({ card });
     }),
   );
 
@@ -141,16 +140,24 @@ export async function registerRoutes(app: Express): Promise<void> {
     }),
   );
 
-  // Statements for one card; creates the previous and viewed month's statement if missing.
+  // Statements for one card, newest first. Read-only (GET never creates rows).
   app.get(
     "/api/cards/:cardId/statements",
     isAuthenticated,
     validate("params", cardIdParam),
-    validate("query", yearMonthQuery),
     asyncRoute(async (req, res) => {
-      const now = new Date();
-      const ym = { year: req.query.year ?? now.getFullYear(), month: req.query.month ?? now.getMonth() + 1 };
-      res.json({ statements: await budgetService.getCardStatements(getUserId(req), req.params.cardId, ym) });
+      res.json({ statements: await budgetService.listCardStatements(getUserId(req), req.params.cardId) });
+    }),
+  );
+
+  // Makes sure the previous and given month's statements exist (idempotent), then lists them.
+  app.post(
+    "/api/cards/:cardId/statements",
+    isAuthenticated,
+    validate("params", cardIdParam),
+    validate("body", yearMonthParams),
+    asyncRoute(async (req, res) => {
+      res.json({ statements: await budgetService.ensureCardStatements(getUserId(req), req.params.cardId, req.body as YearMonth) });
     }),
   );
 
@@ -169,7 +176,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("body", loanBody),
     asyncRoute(async (req, res) => {
       const loan = await storage.createLoan(getUserId(req), { ...req.body, recurring: true });
-      res.json({ loan });
+      res.status(201).json({ loan });
     }),
   );
 
@@ -220,7 +227,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     isAuthenticated,
     validate("body", receivableBody),
     asyncRoute(async (req, res) => {
-      res.json({ receivable: await storage.createReceivable(getUserId(req), req.body) });
+      res.status(201).json({ receivable: await storage.createReceivable(getUserId(req), req.body) });
     }),
   );
 
@@ -280,6 +287,18 @@ export async function registerRoutes(app: Express): Promise<void> {
     }),
   );
 
+  // ------------------------------------------------------------------ dashboard
+  // One request for the whole month screen (read-only).
+  app.get(
+    "/api/dashboard/:year/:month",
+    isAuthenticated,
+    validate("params", yearMonthParams),
+    asyncRoute(async (req, res) => {
+      const { year, month } = req.params as YearMonth;
+      res.json(await budgetService.getDashboard(getUserId(req), year, month));
+    }),
+  );
+
   // ------------------------------------------------------------------ incomes
   app.post(
     "/api/budgets/:year/:month/incomes",
@@ -289,7 +308,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     asyncRoute(async (req, res) => {
       const { source, amount, recurring } = req.body;
       const income = await budgetService.createIncome(getUserId(req), req.params as YearMonth, { source, amount, recurring });
-      res.json({ income });
+      res.status(201).json({ income });
     }),
   );
 
@@ -299,7 +318,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", idParam),
     validate("body", statusBody),
     asyncRoute(async (req, res) => {
-      await budgetService.setIncomeStatus(getUserId(req), req.params.id, req.body.status);
+      await budgetService.setIncomeStatus(getUserId(req), req.params.id, req.body.status, req.body.clientDate);
       res.json({ message: "Status updated successfully" });
     }),
   );
@@ -351,7 +370,7 @@ export async function registerRoutes(app: Express): Promise<void> {
         statementId,
         linkedLoanId,
       });
-      res.json({ expense });
+      res.status(201).json({ expense });
     }),
   );
 
@@ -361,7 +380,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", idParam),
     validate("body", statusBody),
     asyncRoute(async (req, res) => {
-      await budgetService.setExpenseStatus(getUserId(req), req.params.id, req.body.status);
+      await budgetService.setExpenseStatus(getUserId(req), req.params.id, req.body.status, req.body.clientDate);
       res.json({ message: "Status updated successfully" });
     }),
   );
@@ -414,7 +433,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", yearMonthParams),
     validate("body", cashOutBody),
     asyncRoute(async (req, res) => {
-      await budgetService.applyCashOut(getUserId(req), req.params as YearMonth, req.body.withdrawals);
+      await budgetService.applyCashOut(getUserId(req), req.params as YearMonth, req.body.withdrawals, req.body.clientDate);
       res.json({ message: "Cash-out plan applied successfully" });
     }),
   );
@@ -426,7 +445,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", yearMonthParams),
     asyncRoute(async (req, res) => {
       const budget = await budgetService.createNextMonth(getUserId(req), req.params as YearMonth);
-      res.json({ message: "Next month created successfully", budget });
+      res.status(201).json({ message: "Next month created successfully", budget });
     }),
   );
 }
