@@ -135,13 +135,12 @@ export class BudgetService {
       const card = { ...before, ...changes } as CreditCard;
       if (card.statementDay === before.statementDay && card.dayDifference === before.dayDifference) return;
 
-      for (const statement of await s.getAllCardStatements(userId, id)) {
-        if (statement.status !== "pending") continue;
-        const dates = statementDatesFor(card, statement);
-        if (dates.statementDate !== statement.statementDate || dates.dueDate !== statement.dueDate) {
-          await s.updateCardStatement(userId, statement.id, dates);
-        }
-      }
+      const moved = (await s.getAllCardStatements(userId, id))
+        .filter((statement) => statement.status === "pending")
+        .map((statement) => ({ id: statement.id, ...statementDatesFor(card, statement), before: statement }))
+        .filter((r) => r.statementDate !== r.before.statementDate || r.dueDate !== r.before.dueDate)
+        .map(({ id: statementId, statementDate, dueDate }) => ({ id: statementId, statementDate, dueDate }));
+      await s.updateStatementDates(userId, moved);
     });
   }
 
@@ -399,33 +398,38 @@ export class BudgetService {
       const [incomes, cards] = await Promise.all([s.getIncomes(userId, budget.id), s.getCreditCards(userId)]);
       const cardsById = new Map(cards.map((c) => [c.id, c]));
       const cashOutByCard = new Map(incomes.filter((i) => i.cashOutCardId).map((i) => [i.cashOutCardId!, i]));
-      let totalCents = 0;
 
-      for (const withdrawal of withdrawals) {
-        const card = cardsById.get(withdrawal.cardId);
-        if (!card) continue; // not the caller's card
-        const amount = fromCents(toCents(withdrawal.amount));
-
-        await s.adjustCardLimit(userId, card.id, negate(amount));
-        const existing = cashOutByCard.get(card.id);
-        if (existing) {
-          await s.addToIncomeAmount(userId, existing.id, amount);
-        } else {
-          cashOutByCard.set(
-            card.id,
-            await s.createIncome({
-              budgetId: budget.id,
-              source: cashOutSource(card.nickname),
-              amount,
-              recurring: false,
-              status: "done", // money already withdrawn
-              paidDate,
-              cashOutCardId: card.id,
-            }),
-          );
-        }
-        totalCents += toCents(withdrawal.amount);
+      // Sum the withdrawals per card (in cents), ignoring cards that aren't the caller's.
+      const centsByCard = new Map<string, number>();
+      for (const { cardId, amount } of withdrawals) {
+        if (!cardsById.has(cardId)) continue;
+        centsByCard.set(cardId, (centsByCard.get(cardId) ?? 0) + toCents(amount));
       }
+
+      // One statement each for the card limits, the existing cash-outs and the new ones (F-017).
+      const limitDeltas = new Map<string, Money>();
+      const topUps = new Map<string, Money>();
+      const created: Parameters<DatabaseStorage["appendIncomes"]>[1] = [];
+      let totalCents = 0;
+      for (const [cardId, cents] of Array.from(centsByCard)) {
+        const amount = fromCents(cents);
+        limitDeltas.set(cardId, negate(amount));
+        const existing = cashOutByCard.get(cardId);
+        if (existing) topUps.set(existing.id, amount);
+        else
+          created.push({
+            source: cashOutSource(cardsById.get(cardId)!.nickname),
+            amount,
+            recurring: false,
+            status: "done", // money already withdrawn
+            paidDate,
+            cashOutCardId: cardId,
+          });
+        totalCents += cents;
+      }
+      await s.adjustCardLimits(userId, limitDeltas);
+      await s.addToIncomeAmounts(userId, topUps);
+      await s.appendIncomes(budget.id, created);
 
       if (totalCents > 0) await s.addToBudgetBalanceUsed(userId, budget.id, fromCents(totalCents));
     });
@@ -437,13 +441,14 @@ export class BudgetService {
       const budget = await s.getBudget(userId, ym.year, ym.month);
       if (!budget) throw notFound("Budget");
 
-      const incomes = await s.getIncomes(userId, budget.id);
-      for (const income of incomes) {
-        // A cash-out whose card was deleted has no card id left; it is still removed.
-        if (!income.cashOutCardId && !looksLikeCashOut(income.source)) continue;
-        if (income.cashOutCardId) await s.adjustCardLimit(userId, income.cashOutCardId, income.amount);
-        await s.deleteIncome(userId, income.id);
+      // A cash-out whose card was deleted has no card id left; it is still removed.
+      const cashOuts = (await s.getIncomes(userId, budget.id)).filter((i) => i.cashOutCardId || looksLikeCashOut(i.source));
+      const giveBack = new Map<string, number>();
+      for (const income of cashOuts) {
+        if (income.cashOutCardId) giveBack.set(income.cashOutCardId, (giveBack.get(income.cashOutCardId) ?? 0) + toCents(parseFloat(income.amount)));
       }
+      await s.adjustCardLimits(userId, new Map(Array.from(giveBack).map(([cardId, cents]) => [cardId, fromCents(cents)])));
+      await s.deleteIncomes(userId, cashOuts.map((i) => i.id));
 
       await s.setBudgetBalanceUsed(userId, budget.id, "0");
     });

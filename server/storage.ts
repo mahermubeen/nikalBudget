@@ -137,6 +137,18 @@ export class DatabaseStorage {
     return changed(rows);
   }
 
+  /** available_limit += delta for several cards in one UPDATE (F-017). Ids from other users match nothing. */
+  async adjustCardLimits(userId: string, deltas: Map<string, Money>): Promise<void> {
+    if (deltas.size === 0) return;
+    const values = Array.from(deltas).map(([id, delta]) => sql`(${id}, ${delta}::numeric)`);
+    await this.db.execute(sql`
+      UPDATE credit_cards AS c
+      SET available_limit = COALESCE(c.available_limit, 0) + v.delta
+      FROM (VALUES ${sql.join(values, sql.raw(", "))}) AS v(id, delta)
+      WHERE c.id = v.id AND c.user_id = ${userId}
+    `);
+  }
+
   async deleteCreditCard(userId: string, id: string): Promise<boolean> {
     const rows = await this.db
       .delete(creditCards)
@@ -208,6 +220,18 @@ export class DatabaseStorage {
       .where(and(eq(cardStatements.id, id), inArray(cardStatements.cardId, this.ownedCardIds(userId))))
       .returning({ id: cardStatements.id });
     return changed(rows);
+  }
+
+  /** Moves several statements to new dates in one UPDATE (F-017); only the user's cards. */
+  async updateStatementDates(userId: string, rows: { id: string; statementDate: string; dueDate: string }[]): Promise<void> {
+    if (rows.length === 0) return;
+    const values = rows.map((r) => sql`(${r.id}, ${r.statementDate}::date, ${r.dueDate}::date)`);
+    await this.db.execute(sql`
+      UPDATE card_statements AS cs
+      SET statement_date = v.statement_date, due_date = v.due_date
+      FROM (VALUES ${sql.join(values, sql.raw(", "))}) AS v(id, statement_date, due_date)
+      WHERE cs.id = v.id AND cs.card_id IN (SELECT id FROM credit_cards WHERE user_id = ${userId})
+    `);
   }
 
   /** total_due = max(0, total_due + delta), optionally also setting status/paid date. */
@@ -433,14 +457,32 @@ export class DatabaseStorage {
     return changed(rows);
   }
 
-  /** amount += delta; returns the updated row. */
-  async addToIncomeAmount(userId: string, id: string, delta: Money): Promise<Income | undefined> {
-    const [row] = await this.db
-      .update(incomes)
-      .set({ amount: sql`${incomes.amount} + ${delta}::numeric` })
-      .where(and(eq(incomes.id, id), inArray(incomes.budgetId, this.ownedBudgetIds(userId))))
-      .returning();
-    return row;
+  /** amount += delta for several incomes in one UPDATE (F-017); only the user's incomes. */
+  async addToIncomeAmounts(userId: string, deltas: Map<string, Money>): Promise<void> {
+    if (deltas.size === 0) return;
+    const values = Array.from(deltas).map(([id, delta]) => sql`(${id}, ${delta}::numeric)`);
+    await this.db.execute(sql`
+      UPDATE incomes AS i
+      SET amount = i.amount + v.delta
+      FROM (VALUES ${sql.join(values, sql.raw(", "))}) AS v(id, delta)
+      WHERE i.id = v.id AND i.budget_id IN (SELECT id FROM budgets WHERE user_id = ${userId})
+    `);
+  }
+
+  /** Inserts several incomes into one (already owner-checked) budget, appended in order, in one INSERT. */
+  async appendIncomes(budgetId: string, rows: Omit<InsertIncome, "budgetId">[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.db
+      .insert(incomes)
+      .values(rows.map((row, i) => ({ ...row, budgetId, displayOrder: sql`${nextOrder("incomes", "budget_id", budgetId)} + ${i}` })));
+  }
+
+  /** Deletes several of the user's incomes in one statement (F-017). */
+  async deleteIncomes(userId: string, ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .delete(incomes)
+      .where(and(inArray(incomes.id, ids), inArray(incomes.budgetId, this.ownedBudgetIds(userId))));
   }
 
   async deleteIncome(userId: string, id: string): Promise<boolean> {

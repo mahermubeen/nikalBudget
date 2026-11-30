@@ -503,3 +503,28 @@ describe("dashboard in one request (F-012)", () => {
     expect((await request(await createApp()).get("/api/dashboard/2038/1")).status).toBe(401);
   });
 });
+
+describe("cash-out and card edits run a fixed number of statements (F-017)", () => {
+  it("withdrawing from three cards updates all limits in one statement", async () => {
+    const [a, b, c] = [await newCard("Batch A", "500"), await newCard("Batch B", "500"), await newCard("Batch C", "500")];
+    const single = vi.spyOn(DatabaseStorage.prototype, "adjustCardLimit");
+    const batch = vi.spyOn(DatabaseStorage.prototype, "adjustCardLimits");
+
+    const res = await me.post("/api/budgets/2040/1/cash-out").send({
+      withdrawals: [{ cardId: a, amount: 100 }, { cardId: b, amount: 50.25 }, { cardId: c, amount: 10 }, { cardId: a, amount: 0.75 }],
+    });
+    expect(res.status).toBe(200);
+    expect(single).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect([await cardLimit(a), await cardLimit(b), await cardLimit(c)]).toEqual(["399.25", "449.75", "490.00"]);
+
+    // One income per card, the repeated card's amounts added together.
+    const month = await me.get("/api/budgets/2040/1");
+    // (The month view's relational query returns amounts as JSON numbers: compare values.)
+    const byCard = Object.fromEntries(month.body.incomes.map((i: any) => [i.cashOutCardId, Number(i.amount)]));
+    expect(byCard).toMatchObject({ [a]: 100.75, [b]: 50.25, [c]: 10 });
+
+    expect((await me.delete("/api/budgets/2040/1/cash-out")).status).toBe(200);
+    expect([await cardLimit(a), await cardLimit(b), await cardLimit(c)]).toEqual(["500.00", "500.00", "500.00"]);
+  });
+});
