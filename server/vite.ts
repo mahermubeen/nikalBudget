@@ -42,7 +42,8 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
-  app.use("*", pageLimiter, async (req, res, next) => {
+  // No path: matches every request. (Express 5 rejects the old "*" pattern.)
+  app.use(pageLimiter, async (req, res, next) => {
     const url = req.originalUrl;
 
     try {
