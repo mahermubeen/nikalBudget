@@ -1,3 +1,5 @@
+import { sumMoney } from "@shared/money";
+
 // Progress of money owed (a loan the user pays off, or money someone pays back).
 
 export type DebtProgress = {
@@ -34,4 +36,14 @@ export function nextLoanPayment(loan: { installmentAmount: string | null; totalA
     return left === undefined ? installment : Math.min(installment, left);
   }
   return debtProgress(loan.totalAmount, loan.paidAmount)?.remaining ?? 0;
+}
+
+/** What the user still owes across loans; older loans without a total count their installment. */
+export function totalOwed(loans: { installmentAmount: string | null; totalAmount: string | null; paidAmount: string }[]): number {
+  return sumMoney(loans.map((loan) => debtProgress(loan.totalAmount, loan.paidAmount)?.remaining ?? Number(loan.installmentAmount || 0)));
+}
+
+/** What others still owe the user. */
+export function totalToReceive(items: { totalAmount: string; receivedAmount: string }[]): number {
+  return sumMoney(items.map((item) => debtProgress(item.totalAmount, item.receivedAmount)?.remaining ?? 0));
 }

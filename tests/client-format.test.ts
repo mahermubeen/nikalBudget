@@ -57,3 +57,17 @@ describe("cardDatesForMonth (the card list shows this month's statement)", () =>
     expect(cardDatesForMonth(card, 2026, 11)).toEqual({ statementDate: "2026-11-05", dueDate: "2026-11-25" });
   });
 });
+
+describe("debt totals add in cents (F-004)", () => {
+  it("loans owed and money to receive have no floating-point tails", async () => {
+    const { totalOwed, totalToReceive } = await import("../client/src/lib/debt");
+    const loans = [
+      { totalAmount: "0.30", paidAmount: "0.10", installmentAmount: null },
+      { totalAmount: "0.10", paidAmount: "0.00", installmentAmount: null },
+      { totalAmount: null, paidAmount: "0.00", installmentAmount: "0.10" }, // older installment-only loan
+    ];
+    expect(totalOwed(loans)).toBe(0.4);
+    // As floats 0.2 + 0.1 is 0.30000000000000004.
+    expect(totalToReceive([{ totalAmount: "0.30", receivedAmount: "0.10" }, { totalAmount: "0.10", receivedAmount: "0.00" }])).toBe(0.3);
+  });
+});

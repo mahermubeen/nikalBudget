@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, HandCoins, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { formatDate, localDateString } from "@/lib/dateUtils";
-import { debtProgress } from "@/lib/debt";
+import { debtProgress, totalToReceive } from "@/lib/debt";
 import { SortableList } from "@/components/SortableList";
 import { DebtProgress } from "@/components/DebtProgress";
 import type { Receivable } from "@shared/schema";
@@ -22,10 +22,7 @@ const today = () => localDateString();
 
 /** Money the user gave to others and expects back. */
 export function ReceivablesList({ receivables, currencyCode, onAdd, onEdit, onDelete, onReorder, onReceive }: ReceivablesListProps) {
-  const toReceive = receivables.reduce(
-    (sum, r) => sum + (debtProgress(r.totalAmount, r.receivedAmount)?.remaining ?? 0),
-    0,
-  );
+  const toReceive = totalToReceive(receivables); // in cents (F-004)
 
   return (
     <Card>
