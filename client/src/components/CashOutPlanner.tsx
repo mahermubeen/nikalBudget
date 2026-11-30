@@ -216,7 +216,7 @@ export function CashOutPlanner({
 
                       {/* Input field for manual entry */}
                       <div className="flex items-center gap-2">
-                        <Label htmlFor={`input-${card.id}`} className="text-xs whitespace-nowrap">
+                        <Label htmlFor={`input-${card.id}`} className="text-xs leading-4 whitespace-nowrap">
                           Amount:
                         </Label>
                         <Input

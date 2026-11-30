@@ -38,7 +38,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["api/index.js", "scripts/**/*.js", "tailwind.config.ts"],
+    files: ["api/index.js", "scripts/**/*.js"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
 );

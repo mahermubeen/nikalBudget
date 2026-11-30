@@ -31,7 +31,7 @@ export function ReceivablesList({ receivables, currencyCode, onAdd, onEdit, onDe
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div>
-          <CardTitle className="text-lg">To Receive</CardTitle>
+          <CardTitle className="text-lg leading-7">To Receive</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Others owe you:{" "}
             <span className="font-mono font-semibold" data-testid="text-receivables-total">
@@ -86,21 +86,21 @@ function ReceivableRow({
 
   return (
     <div className="flex items-start gap-3" data-testid={`item-receivable-${item.id}`}>
-      <div className="h-9 w-9 rounded-lg bg-green-500/10 flex items-center justify-center flex-shrink-0">
+      <div className="h-9 w-9 rounded-lg bg-green-500/10 flex items-center justify-center shrink-0">
         <HandCoins className="h-4 w-4 text-green-600 dark:text-green-500" />
       </div>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="font-semibold break-words">{item.name}</div>
+            <div className="font-semibold wrap-break-word">{item.name}</div>
             {item.promisedDate && (
               <div className={`text-xs mt-0.5 ${overdue ? "text-destructive font-medium" : "text-muted-foreground"}`}>
                 {overdue ? "Was promised by" : "Promised by"} {formatDate(item.promisedDate)}
               </div>
             )}
           </div>
-          <div className="font-mono font-semibold text-right flex-shrink-0">{formatCurrency(item.totalAmount, currencyCode)}</div>
+          <div className="font-mono font-semibold text-right shrink-0">{formatCurrency(item.totalAmount, currencyCode)}</div>
         </div>
 
         <DebtProgress progress={progress} verb="Returned" currencyCode={currencyCode} />

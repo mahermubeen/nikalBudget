@@ -94,12 +94,12 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
           <GripVertical className="h-4 w-4 text-muted-foreground" />
         </div>
 
-        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0 mt-1">
+        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-1">
           <CreditCard className="h-4 w-4 text-primary" />
         </div>
 
         <div className="flex-1 min-w-0 overflow-hidden">
-          <div className="font-semibold text-sm mb-1 break-words" data-testid={`text-card-nickname-${card.id}`}>
+          <div className="font-semibold text-sm mb-1 wrap-break-word" data-testid={`text-card-nickname-${card.id}`}>
             {card.nickname}
           </div>
           <div className="text-xs text-muted-foreground mb-1">
@@ -155,7 +155,7 @@ function SortableCardItem({ card, currencyCode, currentYear, currentMonth, calcu
           <GripVertical className="h-5 w-5 text-muted-foreground" />
         </div>
 
-        <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+        <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
           <CreditCard className="h-5 w-5 text-primary" />
         </div>
 
@@ -246,7 +246,7 @@ export function CardsList({ cards, onAdd, onEdit, onDelete, onReorder, currencyC
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div>
-          <CardTitle className="text-lg">Credit Cards</CardTitle>
+          <CardTitle className="text-lg leading-7">Credit Cards</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
             {cards.length} card{cards.length !== 1 ? 's' : ''} configured
           </p>
