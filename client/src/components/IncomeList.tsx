@@ -93,7 +93,7 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
           <GripVertical className="h-4 w-4 text-muted-foreground" />
         </div>
 
-        <div className="relative flex items-center justify-center h-5 w-5 mt-1 flex-shrink-0">
+        <div className="relative flex items-center justify-center h-5 w-5 mt-1 shrink-0">
           {pendingStatusId === income.id ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           ) : (
@@ -108,10 +108,10 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
 
         <div className="flex-1 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="font-medium text-sm break-words flex-1" data-testid={`text-income-source-${income.id}`}>
+            <span className="font-medium text-sm wrap-break-word flex-1" data-testid={`text-income-source-${income.id}`}>
               {income.source}
             </span>
-            <div className="font-mono font-semibold text-success text-sm whitespace-nowrap flex-shrink-0" data-testid={`text-income-amount-${income.id}`}>
+            <div className="font-mono font-semibold text-success text-sm whitespace-nowrap shrink-0" data-testid={`text-income-amount-${income.id}`}>
               {formatCurrency(income.amount, currencyCode)}
             </div>
           </div>
@@ -261,7 +261,7 @@ export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdi
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div>
-          <CardTitle className="text-lg">Income</CardTitle>
+          <CardTitle className="text-lg leading-7">Income</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Total: <span className="font-mono font-semibold" data-testid="text-income-total">
               {formatCurrency(total, currencyCode)}

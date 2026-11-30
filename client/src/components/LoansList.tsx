@@ -29,7 +29,7 @@ export function LoansList({ loans, currencyCode, onAdd, onEdit, onDelete, onReor
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div>
-          <CardTitle className="text-lg">Loans</CardTitle>
+          <CardTitle className="text-lg leading-7">Loans</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
             You owe:{" "}
             <span className="font-mono font-semibold" data-testid="text-loans-total">
@@ -76,14 +76,14 @@ function LoanRow({
 
   return (
     <div className="flex items-start gap-3" data-testid={`item-loan-${loan.id}`}>
-      <div className="h-9 w-9 rounded-lg bg-yellow-500/10 flex items-center justify-center flex-shrink-0">
+      <div className="h-9 w-9 rounded-lg bg-yellow-500/10 flex items-center justify-center shrink-0">
         <Icon className="h-4 w-4 text-yellow-600 dark:text-yellow-500" />
       </div>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="font-semibold break-words" data-testid={`text-loan-name-${loan.id}`}>
+            <div className="font-semibold wrap-break-word" data-testid={`text-loan-name-${loan.id}`}>
               {loan.name}
             </div>
             <div className="text-xs text-muted-foreground mt-0.5">
@@ -93,7 +93,7 @@ function LoanRow({
             </div>
           </div>
           {!progress?.isSettled && (
-            <div className="text-right flex-shrink-0">
+            <div className="text-right shrink-0">
               <div className="font-mono font-semibold" data-testid={`text-loan-amount-${loan.id}`}>
                 {formatCurrency(next, currencyCode)}
               </div>

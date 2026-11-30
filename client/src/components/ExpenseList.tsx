@@ -98,7 +98,7 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
           <GripVertical className="h-4 w-4 text-muted-foreground" />
         </div>
 
-        <div className="relative flex items-center justify-center h-5 w-5 mt-1 flex-shrink-0">
+        <div className="relative flex items-center justify-center h-5 w-5 mt-1 shrink-0">
           {pendingStatusId === expense.id ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           ) : (
@@ -113,10 +113,10 @@ function SortableExpenseItem({ expense, currencyCode, pendingStatusId, deletingI
 
         <div className="flex-1 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="font-medium text-sm break-words flex-1" data-testid={`text-expense-label-${expense.id}`}>
+            <span className="font-medium text-sm wrap-break-word flex-1" data-testid={`text-expense-label-${expense.id}`}>
               {expense.label}
             </span>
-            <div className="font-mono font-semibold text-destructive text-sm whitespace-nowrap flex-shrink-0" data-testid={`text-expense-amount-${expense.id}`}>
+            <div className="font-mono font-semibold text-destructive text-sm whitespace-nowrap shrink-0" data-testid={`text-expense-amount-${expense.id}`}>
               {formatCurrency(expense.amount, currencyCode)}
             </div>
           </div>
@@ -314,7 +314,7 @@ export function ExpenseList({ expenses, currencyCode, onAdd, onToggleStatus, onE
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div>
-          <CardTitle className="text-lg">Expenses</CardTitle>
+          <CardTitle className="text-lg leading-7">Expenses</CardTitle>
           <div className="text-sm text-muted-foreground mt-1 flex flex-col sm:flex-row sm:gap-4">
             <span>
               Total Paid Expense: <span className="font-mono font-semibold" data-testid="text-expense-total-paid">

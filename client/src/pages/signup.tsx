@@ -101,7 +101,7 @@ export default function Signup() {
       <main className="flex-1 flex items-center justify-center py-12 px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-2xl">Create an account</CardTitle>
+            <CardTitle className="text-2xl leading-8">Create an account</CardTitle>
             <CardDescription>Get started with Budget Nikal today</CardDescription>
           </CardHeader>
           <form onSubmit={handleSignup}>

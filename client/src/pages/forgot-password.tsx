@@ -67,7 +67,7 @@ export default function ForgotPassword() {
       <main className="flex-1 flex items-center justify-center py-12 px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-2xl">Forgot Password?</CardTitle>
+            <CardTitle className="text-2xl leading-8">Forgot Password?</CardTitle>
             <CardDescription>
               {emailSent
                 ? "We've sent you a password reset link"

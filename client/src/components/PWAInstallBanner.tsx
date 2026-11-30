@@ -36,7 +36,7 @@ export function PWAInstallBanner() {
     <div className="bg-primary text-primary-foreground px-4 py-3 shadow-md">
       <div className="container mx-auto flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 flex-1">
-          <Download className="h-5 w-5 flex-shrink-0" />
+          <Download className="h-5 w-5 shrink-0" />
           <p className="text-sm font-medium">
             Install Budget Nikal app for quick access and offline support
           </p>
@@ -52,7 +52,7 @@ export function PWAInstallBanner() {
           </Button>
           <button
             onClick={handleDismiss}
-            className="p-1 hover:bg-primary-foreground/10 rounded transition-colors"
+            className="p-1 hover:bg-primary-foreground/10 rounded-sm transition-colors"
             aria-label="Dismiss"
           >
             <X className="h-4 w-4" />
