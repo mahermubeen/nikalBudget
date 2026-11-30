@@ -12,6 +12,10 @@ updates:
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # tailwind-merge 3+ supports Tailwind CSS v4 only; this app is on Tailwind 3.
+      # Remove this when migrating to Tailwind v4.
+      - dependency-name: "tailwind-merge"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
