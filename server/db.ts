@@ -2,18 +2,14 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "@shared/schema";
+import { resolveSsl } from "./dbSsl";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL must be set");
 }
 
-// Use the Supabase **pooled** URL (port 6543, transaction mode).
-// TLS: Supabase requires SSL. To also verify the server certificate, set
-// DATABASE_CA_CERT to the PEM from Supabase Dashboard -> Database -> SSL
-// Configuration. Without it the connection is encrypted but the certificate is
-// not checked (Supabase's CA is not in Node's public trust store).
-const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
-const ssl = ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false };
+// Use the Supabase **pooled** URL (port 6543, transaction mode). TLS: see dbSsl.ts.
+const ssl = resolveSsl();
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
