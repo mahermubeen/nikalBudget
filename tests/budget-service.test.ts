@@ -36,7 +36,7 @@ afterEach(() => vi.restoreAllMocks());
 
 async function newCard(nickname: string, availableLimit = "1000") {
   const res = await me.post("/api/cards").send({ nickname, statementDay: 5, dueDay: 25, dayDifference: 20, availableLimit });
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(201);
   return res.body.card.id as string;
 }
 async function cardLimit(id: string) {
@@ -111,7 +111,7 @@ describe("card bill payment", () => {
     await addPaidIncome(2032, 3, "500");
 
     const bill = await me.post("/api/budgets/2032/3/expenses").send({ label: "Bill", amount: "300.10", statementId: statement.id });
-    expect(bill.status).toBe(200);
+    expect(bill.status).toBe(201);
     const billId = bill.body.expense.id;
     expect((await statementFor(cardId, 2032, 3)).totalDue).toBe("300.10");
 
@@ -247,7 +247,7 @@ describe("recurring items and next month", () => {
 
     expect((await me.get("/api/budgets/2034/2")).body.exists).toBe(false);
     const res = await me.post("/api/budgets/2034/1/create-next");
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
 
     const next = await me.get("/api/budgets/2034/2");
     expect(next.body.exists).toBe(true);
@@ -279,7 +279,7 @@ describe("recurring items and next month", () => {
 describe("loans the user owes", () => {
   async function loan(body: Record<string, unknown>) {
     const res = await me.post("/api/loans").send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     return res.body.loan;
   }
   async function loanById(id: string) {
@@ -334,7 +334,7 @@ describe("loans the user owes", () => {
 describe("to receive", () => {
   async function entry(body: Record<string, unknown>) {
     const res = await me.post("/api/receivables").send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     return res.body.receivable;
   }
 

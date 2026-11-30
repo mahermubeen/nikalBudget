@@ -174,7 +174,7 @@ describe("own data still works", () => {
     const created = await attacker
       .post("/api/cards")
       .send({ nickname: "My Card", statementDay: 3, dueDay: 23, dayDifference: 20, availableLimit: "1000" });
-    expect(created.status).toBe(200);
+    expect(created.status).toBe(201);
     const id = created.body.card.id;
 
     const updated = await attacker
@@ -218,7 +218,7 @@ describe("own data still works", () => {
     const march = statements.body.statements.find((s: any) => s.year === 2026 && s.month === 3);
 
     const res = await attacker.post("/api/budgets/2026/3/expenses").send({ label: "Bill", amount: "250.5", statementId: march.id });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     expect(res.body.expense).toMatchObject({ kind: "CARD_BILL", amount: "250.50" });
 
     const after = await attacker.get(`/api/cards/${cardId}/statements`);
@@ -271,7 +271,7 @@ describe("CSRF defence (Origin / Fetch Metadata)", () => {
       .set("Origin", "https://app.example")
       .set("Sec-Fetch-Site", "same-origin")
       .send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
   });
 
   it("allows same-origin browser requests", async () => {
@@ -281,7 +281,7 @@ describe("CSRF defence (Origin / Fetch Metadata)", () => {
       .set("Origin", "https://app.example")
       .set("Sec-Fetch-Site", "same-origin")
       .send(body);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
   });
 
   it("does not affect safe methods from other sites", async () => {

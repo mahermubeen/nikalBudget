@@ -104,7 +104,7 @@ export async function registerRoutes(app: Express): Promise<void> {
         ...req.body,
         firstStatementDate: req.body.firstStatementDate || undefined,
       });
-      res.json({ card });
+      res.status(201).json({ card });
     }),
   );
 
@@ -176,7 +176,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("body", loanBody),
     asyncRoute(async (req, res) => {
       const loan = await storage.createLoan(getUserId(req), { ...req.body, recurring: true });
-      res.json({ loan });
+      res.status(201).json({ loan });
     }),
   );
 
@@ -227,7 +227,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     isAuthenticated,
     validate("body", receivableBody),
     asyncRoute(async (req, res) => {
-      res.json({ receivable: await storage.createReceivable(getUserId(req), req.body) });
+      res.status(201).json({ receivable: await storage.createReceivable(getUserId(req), req.body) });
     }),
   );
 
@@ -296,7 +296,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     asyncRoute(async (req, res) => {
       const { source, amount, recurring } = req.body;
       const income = await budgetService.createIncome(getUserId(req), req.params as YearMonth, { source, amount, recurring });
-      res.json({ income });
+      res.status(201).json({ income });
     }),
   );
 
@@ -358,7 +358,7 @@ export async function registerRoutes(app: Express): Promise<void> {
         statementId,
         linkedLoanId,
       });
-      res.json({ expense });
+      res.status(201).json({ expense });
     }),
   );
 
@@ -433,7 +433,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", yearMonthParams),
     asyncRoute(async (req, res) => {
       const budget = await budgetService.createNextMonth(getUserId(req), req.params as YearMonth);
-      res.json({ message: "Next month created successfully", budget });
+      res.status(201).json({ message: "Next month created successfully", budget });
     }),
   );
 }
