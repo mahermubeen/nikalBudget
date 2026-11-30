@@ -44,7 +44,7 @@ async function cardLimit(id: string) {
   return res.body.cards.find((c: any) => c.id === id).availableLimit as string;
 }
 async function statementFor(cardId: string, year: number, month: number) {
-  const res = await me.get(`/api/cards/${cardId}/statements?year=${year}&month=${month}`);
+  const res = await me.post(`/api/cards/${cardId}/statements`).send({ year, month });
   expect(res.status).toBe(200);
   return res.body.statements.find((s: any) => s.year === year && s.month === month);
 }
@@ -83,9 +83,18 @@ describe("uniqueness under concurrent requests", () => {
     expect(await budgetRows(2031, 1)).toHaveLength(1);
   });
 
+  it("GET statements only reads: a fresh card gets no rows (F-008)", async () => {
+    const cardId = await newCard("Read Only Card");
+    const res = await me.get(`/api/cards/${cardId}/statements`);
+    expect(res.status).toBe(200);
+    expect(res.body.statements).toEqual([]);
+    const rows = await db.select().from(schema.cardStatements).where(eq(schema.cardStatements.cardId, cardId));
+    expect(rows).toHaveLength(0);
+  });
+
   it("parallel statement loads make one statement per month", async () => {
     const cardId = await newCard("Parallel Card");
-    await Promise.all(Array.from({ length: 4 }, () => me.get(`/api/cards/${cardId}/statements?year=2031&month=2`)));
+    await Promise.all(Array.from({ length: 4 }, () => me.post(`/api/cards/${cardId}/statements`).send({ year: 2031, month: 2 })));
     const rows = await db.select().from(schema.cardStatements).where(eq(schema.cardStatements.cardId, cardId));
     expect(rows.map((r) => `${r.year}-${r.month}`).sort()).toEqual(["2031-1", "2031-2"]);
   });

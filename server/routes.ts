@@ -6,7 +6,6 @@ import {
   idParam,
   cardIdParam,
   yearMonthParams,
-  yearMonthQuery,
   currencyBody,
   profileBody,
   cardBody,
@@ -141,16 +140,24 @@ export async function registerRoutes(app: Express): Promise<void> {
     }),
   );
 
-  // Statements for one card; creates the previous and viewed month's statement if missing.
+  // Statements for one card, newest first. Read-only (GET never creates rows).
   app.get(
     "/api/cards/:cardId/statements",
     isAuthenticated,
     validate("params", cardIdParam),
-    validate("query", yearMonthQuery),
     asyncRoute(async (req, res) => {
-      const now = new Date();
-      const ym = { year: req.query.year ?? now.getFullYear(), month: req.query.month ?? now.getMonth() + 1 };
-      res.json({ statements: await budgetService.getCardStatements(getUserId(req), req.params.cardId, ym) });
+      res.json({ statements: await budgetService.listCardStatements(getUserId(req), req.params.cardId) });
+    }),
+  );
+
+  // Makes sure the previous and given month's statements exist (idempotent), then lists them.
+  app.post(
+    "/api/cards/:cardId/statements",
+    isAuthenticated,
+    validate("params", cardIdParam),
+    validate("body", yearMonthParams),
+    asyncRoute(async (req, res) => {
+      res.json({ statements: await budgetService.ensureCardStatements(getUserId(req), req.params.cardId, req.body as YearMonth) });
     }),
   );
 

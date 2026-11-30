@@ -45,6 +45,8 @@ const emptyStatement = (cardId: string, card: CreditCard, ym: YearMonth) => ({
   paidDate: null,
 });
 
+const newestFirst = (statements: CardStatement[]) => statements.sort((a, b) => b.year - a.year || b.month - a.month);
+
 export class BudgetService {
   constructor(private readonly storage: DatabaseStorage = defaultStorage) {}
 
@@ -76,8 +78,15 @@ export class BudgetService {
     };
   }
 
-  /** A card's statements, newest first; creates the previous and given month's statement if missing. */
-  async getCardStatements(userId: string, cardId: string, ym: YearMonth): Promise<CardStatement[]> {
+  /** A card's statements, newest first. Read-only. */
+  async listCardStatements(userId: string, cardId: string): Promise<CardStatement[]> {
+    const card = await this.storage.getCardById(userId, cardId);
+    if (!card) throw notFound("Card");
+    return newestFirst(await this.storage.getAllCardStatements(userId, cardId));
+  }
+
+  /** A card's statements, newest first, after creating the previous and given month's statement if missing. */
+  async ensureCardStatements(userId: string, cardId: string, ym: YearMonth): Promise<CardStatement[]> {
     const card = await this.storage.getCardById(userId, cardId);
     if (!card) throw notFound("Card");
 
@@ -86,7 +95,7 @@ export class BudgetService {
     const missing = [prevMonthOf(ym), ym].filter((t) => !have.has(`${t.year}-${t.month}`));
     statements.push(...(await this.storage.createCardStatements(missing.map((t) => emptyStatement(cardId, card, t)))));
 
-    return statements.sort((a, b) => b.year - a.year || b.month - a.month);
+    return newestFirst(statements);
   }
 
   /**

@@ -27,7 +27,6 @@ export const yearMonthParams = z.object({
   year: z.coerce.number().int().min(2000).max(2100),
   month: z.coerce.number().int().min(1).max(12),
 });
-export const yearMonthQuery = yearMonthParams.partial();
 
 export const currencyBody = z.object({ currencyCode: z.string().regex(/^[A-Z]{3}$/) });
 export const profileBody = z.object({

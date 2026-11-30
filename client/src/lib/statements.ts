@@ -24,7 +24,11 @@ export function statementsQueryOptions(cardId: string, year: number, month: numb
   return {
     queryKey: statementsKey(cardId, year, month),
     queryFn: async ({ signal }: QueryFunctionContext): Promise<CardStatement[]> => {
-      const res = await fetcher(`/api/cards/${encodeURIComponent(cardId)}/statements?year=${year}&month=${month}`, {
+      // POST: makes sure this and last month's statements exist (GET only reads).
+      const res = await fetcher(`/api/cards/${encodeURIComponent(cardId)}/statements`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year, month }),
         credentials: "include",
         signal,
       });

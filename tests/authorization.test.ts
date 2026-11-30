@@ -105,6 +105,7 @@ describe("another user's data cannot be changed or read", () => {
     ["DELETE receivable", () => attacker.delete(`/api/receivables/${v.receivable}`), 404],
     ["record payment on receivable", () => attacker.post(`/api/receivables/${v.receivable}/payments`).send({ amount: "1", year: 2026, month: 1 }), 404],
     ["GET card statements", () => attacker.get(`/api/cards/${v.card}/statements`), 404],
+    ["POST card statements", () => attacker.post(`/api/cards/${v.card}/statements`).send({ year: 2026, month: 3 }), 404],
     ["PATCH loan", () => attacker.patch(`/api/loans/${v.loan}`).send({ name: "x", installmentAmount: "1", nextDueDate: "2026-01-01" }), 404],
     ["DELETE loan", () => attacker.delete(`/api/loans/${v.loan}`), 404],
     ["PATCH income", () => attacker.patch(`/api/incomes/${v.income}`).send({ source: "x", amount: "1" }), 404],
@@ -212,7 +213,7 @@ describe("own data still works", () => {
       .post("/api/cards")
       .send({ nickname: "Bill Card", statementDay: 5, dueDay: 25, dayDifference: 20 });
     const cardId = created.body.card.id;
-    const statements = await attacker.get(`/api/cards/${cardId}/statements?year=2026&month=3`);
+    const statements = await attacker.post(`/api/cards/${cardId}/statements`).send({ year: 2026, month: 3 });
     expect(statements.status).toBe(200);
     const march = statements.body.statements.find((s: any) => s.year === 2026 && s.month === 3);
 
@@ -220,7 +221,7 @@ describe("own data still works", () => {
     expect(res.status).toBe(200);
     expect(res.body.expense).toMatchObject({ kind: "CARD_BILL", amount: "250.50" });
 
-    const after = await attacker.get(`/api/cards/${cardId}/statements?year=2026&month=3`);
+    const after = await attacker.get(`/api/cards/${cardId}/statements`);
     expect(after.body.statements.find((s: any) => s.id === march.id).totalDue).toBe("250.50");
   });
 });
