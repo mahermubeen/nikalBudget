@@ -198,6 +198,7 @@ export async function setupAuth(app: Express) {
     app.get("/api/login", authLimiter, async (req, res, next) => {
       try {
         const devUser = { id: "demo-user-123", email: "demo@example.com", firstName: "Demo", lastName: "User" };
+        // nosemgrep: kit.get-handler-writes -- development-only demo login; production refuses to start without Supabase (assertAuthConfigured)
         await storage.upsertUser({ ...devUser, profileImageUrl: null });
         await logIn(req, { id: devUser.id, email: devUser.email });
         res.redirect("/");

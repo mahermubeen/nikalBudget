@@ -16,6 +16,7 @@ async function generateIcons() {
     const outputPath = path.join(outputDir, `icon-${size}x${size}.png`);
 
     try {
+      // nosemgrep: kit.await-in-loop -- one icon at a time on purpose (dev script, keeps sharp's memory low)
       await sharp(inputSVG)
         .resize(size, size, {
           fit: 'contain',
@@ -26,7 +27,7 @@ async function generateIcons() {
 
       console.log(`✅ Generated ${size}x${size} icon`);
     } catch (error) {
-      console.error(`❌ Failed to generate ${size}x${size} icon:`, error.message);
+      console.error("❌ Failed to generate icon:", `${size}x${size}`, error.message);
     }
   }
 
