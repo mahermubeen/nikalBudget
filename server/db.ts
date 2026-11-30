@@ -36,10 +36,5 @@ pool.on('error', (err) => {
   console.error('Unexpected database pool error:', err);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  await pool.end();
-});
-
 export const db = drizzle({ client: pool, schema });
 export { pool };
