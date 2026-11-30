@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,16 +10,9 @@ import { Loader2 } from "lucide-react";
 import { formatCurrency, parseAmount, plainAmount } from "@/lib/currency";
 import { debtProgress, nextLoanPayment } from "@/lib/debt";
 import type { Expense, CreditCard, Loan } from "@shared/schema";
+import { defaultStatementId, statementsQueryOptions, type CardStatement } from "@/lib/statements";
 
-interface CardStatement {
-  id: string;
-  cardId: string;
-  year: number;
-  month: number;
-  statementDate: string;
-  dueDate: string;
-  totalDue: string;
-}
+const NO_STATEMENTS: CardStatement[] = [];
 
 interface AddExpenseDialogProps {
   open: boolean;
@@ -41,65 +35,33 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
   const [recurring, setRecurring] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | undefined>(undefined);
   const [selectedLoanId, setSelectedLoanId] = useState<string | undefined>(undefined);
-  const [statements, setStatements] = useState<CardStatement[]>([]);
   const [selectedStatementId, setSelectedStatementId] = useState<string | undefined>(undefined);
-  const [loadingStatements, setLoadingStatements] = useState(false);
 
-  // Fetch statements when card is selected
+  // Statements of the selected card, cached per card and month: a late response for
+  // a card the user switched away from can't replace this card's list (finding F-001).
+  const now = new Date();
+  const statementYear = currentYear || now.getFullYear();
+  const statementMonth = currentMonth || now.getMonth() + 1;
+  const cardSelected = !!selectedCardId && selectedCardId !== "none";
+  const statementsQuery = useQuery({
+    ...statementsQueryOptions(selectedCardId ?? "", statementYear, statementMonth),
+    enabled: cardSelected,
+  });
+  const statements = cardSelected ? (statementsQuery.data ?? NO_STATEMENTS) : NO_STATEMENTS;
+  const loadingStatements = cardSelected && statementsQuery.isLoading;
+
+  // Keep the selection on one of this card's statements: the viewed month's by default.
   useEffect(() => {
-    const fetchStatements = async () => {
-      if (!selectedCardId || selectedCardId === "none") {
-        setStatements([]);
-        setSelectedStatementId(undefined);
-        return;
-      }
-
-      // Use current date as fallback if year/month not provided
-      const now = new Date();
-      const year = currentYear || now.getFullYear();
-      const month = currentMonth || (now.getMonth() + 1);
-
-      console.log('Fetching statements for card:', selectedCardId, 'year:', year, 'month:', month);
-      setLoadingStatements(true);
-
-      try {
-        const res = await fetch(`/api/cards/${selectedCardId}/statements?year=${year}&month=${month}`, {
-          credentials: 'include',
-        });
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-        }
-
-        const data = await res.json();
-        console.log('Received statements:', data.statements);
-
-        setStatements(data.statements || []);
-
-        // Auto-select current month's statement if available
-        if (data.statements && data.statements.length > 0) {
-          const currentStatement = data.statements.find((s: CardStatement) =>
-            s.year === year && s.month === month
-          );
-          if (currentStatement) {
-            setSelectedStatementId(currentStatement.id);
-            console.log('Auto-selected statement:', currentStatement.id);
-          } else {
-            // Select the first statement if current month not found
-            setSelectedStatementId(data.statements[0].id);
-            console.log('Selected first statement:', data.statements[0].id);
-          }
-        }
-      } catch (err) {
-        console.error("Error fetching statements:", err);
-        setStatements([]);
-      } finally {
-        setLoadingStatements(false);
-      }
-    };
-
-    fetchStatements();
-  }, [selectedCardId, currentYear, currentMonth]);
+    if (!cardSelected) {
+      setSelectedStatementId(undefined);
+      return;
+    }
+    setSelectedStatementId((current) =>
+      current && statements.some((s) => s.id === current && s.cardId === selectedCardId)
+        ? current
+        : defaultStatementId(statements, selectedCardId!, statementYear, statementMonth),
+    );
+  }, [cardSelected, selectedCardId, statements, statementYear, statementMonth]);
 
   // Pre-fill form when editing
   useEffect(() => {
