@@ -20,7 +20,7 @@
 #   CLIENT_ENV_ALLOW="NEXT_PUBLIC_X_TOKEN"  # client env vars reviewed and known to be public
 #   SKIP_ANALYZERS="jscpd semgrep"          # --full analyzers to skip (knip madge jscpd semgrep lizard size-limit lhci vulture)
 #   ANALYZERS_STRICT=1                      # analyzer findings fail the gate (default: reported as warnings)
-#   LIZARD_CCN=10 LIZARD_LENGTH=60 LIZARD_ARGS=5   # complexity, function length and parameter limits
+#   LIZARD_CCN=10 LIZARD_NLOC=80 LIZARD_ARGS=5     # complexity, code lines per function (blank lines and comments not counted), parameter limits
 #   JSCPD_THRESHOLD=5                       # max % duplicated code before jscpd fails
 #   SEMGREP_CONFIG=p/default                # semgrep ruleset
 
@@ -51,7 +51,7 @@ JSCPD_THRESHOLD=5
 SEMGREP_CONFIG=p/default
 ANALYZERS_STRICT=0
 LIZARD_CCN=10
-LIZARD_LENGTH=60
+LIZARD_NLOC=80
 LIZARD_ARGS=5
 # shellcheck disable=SC1091
 [ -f .checkrc ] && . ./.checkrc
@@ -490,11 +490,11 @@ check_analyzers() {
         | grep -vE '(^|/)(node_modules|vendor|dist|build|out|\.next|coverage|migrations|components/ui)/|\.(min|d)\.(js|ts)$' || true)
       if [ -n "$src" ]; then
         printf '%s\n' "$src" > "$LOG.lizard"
-        run_warn_sh "analyze: complexity > $LIZARD_CCN, length > $LIZARD_LENGTH lines, params > $LIZARD_ARGS (lizard)" \
-          "tr '\\n' '\\0' < '$LOG.lizard' | xargs -0 $t -w -C $LIZARD_CCN -L $LIZARD_LENGTH -a $LIZARD_ARGS"
+        run_warn_sh "analyze: complexity > $LIZARD_CCN, code lines > $LIZARD_NLOC, params > $LIZARD_ARGS (lizard)" \
+          "tr '\\n' '\\0' < '$LOG.lizard' | xargs -0 $t -w -C $LIZARD_CCN -T nloc=$LIZARD_NLOC -a $LIZARD_ARGS"
         rm -f "$LOG.lizard"
       fi
-    else skipped "analyze: complexity (lizard)" "pipx install lizard (or install uv for uvx)"; fi
+    else skipped "analyze: complexity (lizard)" "uv tool install lizard (or pipx install lizard)"; fi
   fi
   if on_stack python; then
     if analyzer_on vulture; then

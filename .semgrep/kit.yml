@@ -16,12 +16,12 @@ rules:
     patterns:
       - pattern-either:
           - pattern-inside: for (...) { ... }
-          - pattern-inside: for (... of ...) { ... }
-          - pattern-inside: for (... in ...) { ... }
+          - pattern-inside: for ($I of $XS) { ... }
+          - pattern-inside: for (const $I of $XS) { ... }
+          - pattern-inside: for ($I in $XS) { ... }
           - pattern-inside: while (...) { ... }
+          - pattern-inside: do { ... } while (...)
       - pattern: await $X
-      - pattern-not-inside: async function $F(...) { ... }
-      - pattern-not-inside: async (...) => { ... }
 
   - id: kit.async-foreach
     languages: [javascript, typescript]
@@ -29,7 +29,14 @@ rules:
     message: >-
       forEach does not wait for async callbacks: errors are lost and the function
       returns before the work is done. Use for...of (sequential) or Promise.all(items.map(...)).
-    pattern: $ARR.forEach(async (...) => { ... })
+    # Semgrep ignores the `async` keyword in patterns, so match the symptom instead:
+    # an `await` inside a forEach callback (only possible when the callback is async).
+    patterns:
+      - pattern-either:
+          - pattern-inside: $ARR.forEach((...) => { ... })
+          - pattern-inside: $ARR.forEach((...) => $BODY)
+          - pattern-inside: $ARR.forEach(function (...) { ... })
+      - pattern: await $X
 
   - id: kit.fetch-in-effect-without-abort
     languages: [javascript, typescript]
@@ -42,7 +49,17 @@ rules:
       - pattern-inside: useEffect(...)
       - pattern: fetch(...)
       - pattern-not-inside: |
-          useEffect(() => { ... new AbortController() ... }, ...)
+          useEffect(() => {
+            ...
+            const $C = new AbortController();
+            ...
+          }, ...)
+      - pattern-not-inside: |
+          useEffect(() => {
+            ...
+            let $C = new AbortController();
+            ...
+          }, ...)
 
   # ------------------------------------------------------------ correctness
   - id: kit.toisostring-as-local-date
@@ -94,13 +111,10 @@ rules:
       - pattern-either:
           - pattern-inside: $APP.get($PATH, ...)
           - pattern-inside: export async function GET(...) { ... }
-      - pattern-either:
-          - pattern: $DB.insert(...)
-          - pattern: $DB.update(...)
-          - pattern: $DB.delete(...)
-          - pattern: $X.create$Y(...)
-          - pattern: $X.upsert$Y(...)
-          - pattern: $X.delete$Y(...)
+      - pattern: $OBJ.$METHOD(...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(insert|update|delete|upsert|create|remove|destroy|save)([A-Z].*)?$
 
   # ------------------------------------------------------------ security
   - id: kit.dangerously-set-inner-html
@@ -138,9 +152,16 @@ rules:
     languages: [javascript, typescript]
     severity: INFO
     message: Debug console.log left in code. Remove it, or use the app's logger with a level (CODE_QUALITY.md, Hygiene).
+    # Client code only: server, API and script logging is intentional (use a logger there).
     paths:
       exclude:
         - "scripts/"
+        - "server/"
+        - "api/"
+        - "backend/"
+        - "supabase/functions/"
+        - "**/seed.*"
+        - "**/vite.ts"
         - "*.config.*"
         - "**/*.test.*"
         - "**/*.spec.*"

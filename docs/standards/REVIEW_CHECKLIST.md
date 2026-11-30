@@ -43,6 +43,7 @@ Don't inflate: a style preference the formatter or linter owns is not a finding.
 - [ ] Sorting only when needed, and once.
 - [ ] Recursion depth and input sizes are bounded; regexes on user input can't backtrack catastrophically.
 - [ ] Large data is streamed/paginated, not loaded whole.
+- [ ] Cyclomatic complexity: functions over ~10 branches (lizard `CCN`) are hard to test fully; split them or move decisions into a table/strategy. Long JSX markup inflates line counts, so lizard judges code lines (NLOC, default 80) rather than raw length.
 - [ ] State the per-request complexity for hot paths in the finding when it matters ("O(cards × statements) per edit").
 
 ## 4. System design (`SYSTEM_DESIGN.md`, `PERFORMANCE.md`)
