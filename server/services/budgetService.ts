@@ -237,31 +237,36 @@ export class BudgetService {
       const expense = await s.getExpenseById(userId, id);
       if (!expense) throw notFound("Expense");
 
-      const paying = status === "done" && expense.status === "pending";
-      const unpaying = status === "pending" && expense.status === "done";
-
-      if (expense.kind === "CARD_BILL" && paying) await this.assertCanPay(s, userId, expense);
-
-      if (expense.kind === "CARD_BILL" && expense.linkedCardStatementId && (paying || unpaying)) {
-        const statement = await s.getCardStatementById(userId, expense.linkedCardStatementId);
-        if (statement) {
-          await s.adjustCardLimit(userId, statement.cardId, paying ? expense.amount : negate(expense.amount));
-          if (paying) {
-            await s.adjustStatementTotalDue(userId, statement.id, negate(expense.amount), { status: "done", paidDate });
-          } else {
-            await s.adjustStatementTotalDue(userId, statement.id, expense.amount, { status: "pending", paidDate: null });
-            await s.setBudgetBalanceUsed(userId, expense.budgetId, "0");
-          }
-        }
-      }
-
-      // Paying a loan expense counts towards the loan; un-paying takes it back.
-      if (expense.kind === "LOAN" && expense.linkedLoanId && (paying || unpaying)) {
-        await s.adjustLoanPaid(userId, expense.linkedLoanId, paying ? expense.amount : negate(expense.amount));
-      }
-
+      if (status === "done" && expense.status === "pending") await this.recordPayment(s, userId, expense, paidDate);
+      if (status === "pending" && expense.status === "done") await this.reversePayment(s, userId, expense);
       await s.updateExpenseStatus(userId, id, status, paidDate);
     });
+  }
+
+  /** Paying: a card bill needs enough balance, lowers the statement's due and frees card limit; a loan payment counts towards the loan. */
+  private async recordPayment(s: DatabaseStorage, userId: string, expense: Expense, paidDate: string): Promise<void> {
+    if (expense.kind === "CARD_BILL") {
+      await this.assertCanPay(s, userId, expense);
+      const statement = expense.linkedCardStatementId && (await s.getCardStatementById(userId, expense.linkedCardStatementId));
+      if (statement) {
+        await s.adjustCardLimit(userId, statement.cardId, expense.amount);
+        await s.adjustStatementTotalDue(userId, statement.id, negate(expense.amount), { status: "done", paidDate });
+      }
+    }
+    if (expense.kind === "LOAN" && expense.linkedLoanId) await s.adjustLoanPaid(userId, expense.linkedLoanId, expense.amount);
+  }
+
+  /** Un-paying reverses recordPayment. */
+  private async reversePayment(s: DatabaseStorage, userId: string, expense: Expense): Promise<void> {
+    if (expense.kind === "CARD_BILL") {
+      const statement = expense.linkedCardStatementId && (await s.getCardStatementById(userId, expense.linkedCardStatementId));
+      if (statement) {
+        await s.adjustCardLimit(userId, statement.cardId, negate(expense.amount));
+        await s.adjustStatementTotalDue(userId, statement.id, expense.amount, { status: "pending", paidDate: null });
+        await s.setBudgetBalanceUsed(userId, expense.budgetId, "0");
+      }
+    }
+    if (expense.kind === "LOAN" && expense.linkedLoanId) await s.adjustLoanPaid(userId, expense.linkedLoanId, negate(expense.amount));
   }
 
   /**
