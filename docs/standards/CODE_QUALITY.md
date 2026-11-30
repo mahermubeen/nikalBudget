@@ -31,6 +31,29 @@ The test for every rule here: could a new teammate read this code, change it saf
 | State machine | Entities with statuses and allowed transitions | Invalid status changes, booleans like `isSent && !isPaid` |
 | Dependency injection | Anything with I/O, so it can be tested and swapped | Hidden globals, untestable code |
 
+## Code smells and their refactorings
+A smell is a symptom, not a verdict: check whether it actually causes bugs or slows change before flagging it.
+| Smell | How you spot it | Refactoring |
+|---|---|---|
+| God class / god component | > 400 lines, many unrelated fields or states, name like `Manager`/`Utils`/`Home` doing everything | Extract module/class/hook per responsibility; move state down to the component that owns it |
+| Long function | > 40 lines, several levels of abstraction, comments marking "sections" | Extract function per step; early returns |
+| Long parameter list / data clump | > 4 params, the same 3 values passed together | Introduce a parameter object or value type |
+| Feature envy | A function mostly reads another object's fields | Move the function to that object/module |
+| Primitive obsession | Money, ids, dates, statuses, emails as raw strings/numbers; validation repeated | Value types (`Money`, `UserId`, `YearMonth`), enums/unions, constructors that validate |
+| Stringly-typed relationship | Records linked by matching names/labels/prefixes | Foreign key / explicit id field |
+| Switch on type in many places | Same `if kind === ...` chain in several files | Strategy / handler map / polymorphism |
+| Boolean soup / implicit state machine | `isSent && !isPaid && !isCancelled` | Explicit status enum with allowed transitions in one place |
+| Shotgun surgery | One change needs edits in many files | Gather the knowledge into one module |
+| Divergent change | One file changes for unrelated reasons | Split by reason to change |
+| Duplicated code | Same logic in 2+ places that must stay in sync | Extract shared function/component (rule of three) |
+| Inappropriate intimacy / leaky abstraction | Module reaches into another's internals, vendor types spread through the code | Narrow interface; adapter around the vendor SDK |
+| Speculative generality | Abstractions, options or layers with one caller | Inline it; add the abstraction when the second case arrives |
+| Dead code | Unused exports, branches, flags, files | Delete (git remembers) |
+| Temporal coupling | Methods must be called in a hidden order | Constructor/builder that enforces the order, or one function |
+| Global mutable state | Module-level variables written from many places | Pass state explicitly; encapsulate in one owner |
+
+**Coupling and cohesion signals:** a module with many imports from unrelated areas (high efferent coupling), a module imported by everything and changing often (unstable core), circular imports, and files whose functions don't share data (low cohesion) all deserve a look. Tools: `madge`/`dependency-cruiser` (JS), `pydeps`/`import-linter` (Python), `go mod graph`.
+
 ## Backend layering
 `handler/controller` (parse, validate, authN, map errors to HTTP) → `service` (business rules, authZ, transactions) → `repository` (queries) and `clients` (third-party adapters). Each layer only calls the one below; tests mock at the repository/client interface.
 

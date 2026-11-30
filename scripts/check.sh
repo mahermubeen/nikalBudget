@@ -18,7 +18,9 @@
 #   CHECK_EXTRA_FULL="npm run test:e2e"     # extra commands, full mode only
 #   RLS_EXEMPT="schema_migrations"          # tables allowed without row level security
 #   CLIENT_ENV_ALLOW="NEXT_PUBLIC_X_TOKEN"  # client env vars reviewed and known to be public
-#   SKIP_ANALYZERS="jscpd semgrep"          # --full analyzers to skip (knip madge jscpd semgrep size-limit lhci vulture radon)
+#   SKIP_ANALYZERS="jscpd semgrep"          # --full analyzers to skip (knip madge jscpd semgrep lizard size-limit lhci vulture)
+#   ANALYZERS_STRICT=1                      # analyzer findings fail the gate (default: reported as warnings)
+#   LIZARD_CCN=10 LIZARD_LENGTH=60 LIZARD_ARGS=5   # complexity, function length and parameter limits
 #   JSCPD_THRESHOLD=5                       # max % duplicated code before jscpd fails
 #   SEMGREP_CONFIG=p/default                # semgrep ruleset
 
@@ -47,11 +49,16 @@ CLIENT_ENV_ALLOW=""
 SKIP_ANALYZERS=""
 JSCPD_THRESHOLD=5
 SEMGREP_CONFIG=p/default
+ANALYZERS_STRICT=0
+LIZARD_CCN=10
+LIZARD_LENGTH=60
+LIZARD_ARGS=5
 # shellcheck disable=SC1091
 [ -f .checkrc ] && . ./.checkrc
 
 PASSED=0
 FAILED_LIST=""
+WARN_LIST=""
 SKIPPED_LIST=""
 LOG=$(mktemp "${TMPDIR:-/tmp}/check.XXXXXX")
 trap 'rm -f "$LOG"' EXIT
@@ -77,6 +84,23 @@ run() {
 
 # run_sh <label> <shell string>
 run_sh() { local label=$1; shift; run "$label" bash -c "$1"; }
+
+# run_warn <label> <command...>: like run, but a non-zero exit is a WARNING (findings to
+# review) unless ANALYZERS_STRICT=1. Used for analyzers whose findings need a human/AI look.
+run_warn() {
+  local label=$1; shift
+  if [ "$ANALYZERS_STRICT" = 1 ]; then run "$label" "$@"; return; fi
+  printf '%s> %s%s\n' "$B" "$label" "$N"
+  if "$@" >"$LOG" 2>&1; then
+    PASSED=$((PASSED + 1))
+    printf '%s  ok%s\n' "$G" "$N"
+  else
+    WARN_LIST="${WARN_LIST}  - ${label}"$'\n'
+    printf '%s  WARNINGS%s (review each; last 60 lines):\n' "$Y" "$N"
+    tail -n 60 "$LOG" | sed 's/^/    /'
+  fi
+}
+run_warn_sh() { local label=$1; shift; run_warn "$label" bash -c "$1"; }
 
 # tracked or untracked-but-not-ignored files matching a pattern
 files_matching() { git ls-files -co --exclude-standard 2>/dev/null | grep -E "$1"; }
@@ -423,14 +447,14 @@ check_analyzers() {
   local t
   if on_stack node; then
     if analyzer_on knip; then
-      if t=$(node_bin knip); then run "analyze: dead code and unused deps (knip)" "$t" --no-progress
+      if t=$(node_bin knip); then run_warn "analyze: dead code and unused deps (knip)" "$t" --no-progress
       else skipped "analyze: dead code (knip)" "npm i -D knip, or SKIP_ANALYZERS=knip"; fi
     fi
     if analyzer_on madge; then
       if t=$(node_bin madge); then
         local ts=""; [ -f tsconfig.json ] && ts="--ts-config tsconfig.json"
         # shellcheck disable=SC2086,SC2046  # both expand to separate args on purpose
-        run "analyze: circular imports (madge)" "$t" --circular --no-spinner --extensions ts,tsx,js,jsx,mjs $ts $(js_src_dirs)
+        run_warn "analyze: circular imports (madge)" "$t" --circular --no-spinner --extensions ts,tsx,js,jsx,mjs $ts $(js_src_dirs)
       else skipped "analyze: circular imports (madge)" "npm i -D madge, or SKIP_ANALYZERS=madge"; fi
     fi
     if analyzer_on size-limit; then
@@ -446,24 +470,36 @@ check_analyzers() {
   fi
   if analyzer_on jscpd; then
     if t=$(node_bin jscpd); then
-      run "analyze: duplicated code <= ${JSCPD_THRESHOLD}% (jscpd)" "$t" --silent --gitignore --threshold "$JSCPD_THRESHOLD" \
+      run_warn "analyze: duplicated code <= ${JSCPD_THRESHOLD}% (jscpd)" "$t" --silent --gitignore --threshold "$JSCPD_THRESHOLD" \
         --ignore '**/node_modules/**,**/dist/**,**/build/**,**/.next/**,**/coverage/**,**/migrations/**,**/*.lock,**/*.json,**/*.md' .
     else skipped "analyze: duplicated code (jscpd)" "npm i -g jscpd, or SKIP_ANALYZERS=jscpd"; fi
   fi
   if analyzer_on semgrep; then
-    if have semgrep; then run "analyze: SAST rules (semgrep $SEMGREP_CONFIG)" semgrep scan --config "$SEMGREP_CONFIG" --metrics=off --error --quiet
-    else skipped "analyze: SAST rules (semgrep)" "brew install semgrep, or SKIP_ANALYZERS=semgrep"; fi
+    if have semgrep; then
+      run_warn "analyze: SAST rules (semgrep $SEMGREP_CONFIG)" semgrep scan --config "$SEMGREP_CONFIG" --metrics=off --error --quiet
+      if [ -f .semgrep/kit.yml ]; then
+        run_warn "analyze: kit rules (await in loop, races, UTC dates, float money, GET writes, ...)" \
+          semgrep scan --config .semgrep/kit.yml --metrics=off --error --quiet
+      fi
+    else skipped "analyze: SAST + kit rules (semgrep)" "brew install semgrep; until then do REVIEW_CHECKLIST.md by hand, or SKIP_ANALYZERS=semgrep"; fi
+  fi
+  if analyzer_on lizard; then
+    if t=$(py_tool lizard); then
+      local src
+      src=$(files_matching '\.(js|jsx|ts|tsx|mjs|vue|py|go|rs|java|kt|cs|php|rb|swift|scala|dart)$' \
+        | grep -vE '(^|/)(node_modules|vendor|dist|build|out|\.next|coverage|migrations|components/ui)/|\.(min|d)\.(js|ts)$' || true)
+      if [ -n "$src" ]; then
+        printf '%s\n' "$src" > "$LOG.lizard"
+        run_warn_sh "analyze: complexity > $LIZARD_CCN, length > $LIZARD_LENGTH lines, params > $LIZARD_ARGS (lizard)" \
+          "tr '\\n' '\\0' < '$LOG.lizard' | xargs -0 $t -w -C $LIZARD_CCN -L $LIZARD_LENGTH -a $LIZARD_ARGS"
+        rm -f "$LOG.lizard"
+      fi
+    else skipped "analyze: complexity (lizard)" "pipx install lizard (or install uv for uvx)"; fi
   fi
   if on_stack python; then
     if analyzer_on vulture; then
-      if t=$(py_tool vulture); then run_sh "analyze: python dead code (vulture)" "$t . --min-confidence 80 --exclude .venv,venv,node_modules,build,dist"
+      if t=$(py_tool vulture); then run_warn_sh "analyze: python dead code (vulture)" "$t . --min-confidence 80 --exclude .venv,venv,node_modules,build,dist"
       else skipped "analyze: python dead code (vulture)" "pip install vulture"; fi
-    fi
-    if analyzer_on radon; then
-      if t=$(py_tool radon); then
-        run_sh "analyze: python complexity, nothing rank D or worse (radon)" \
-          "out=\$($t cc -n D -s -e '.venv/*,venv/*,node_modules/*,tests/*' .); [ -z \"\$out\" ] || { echo \"\$out\"; exit 1; }"
-      else skipped "analyze: python complexity (radon)" "pip install radon"; fi
     fi
   fi
 }
@@ -478,6 +514,7 @@ echo
 printf '%s==== summary (%s) ====%s\n' "$B" "$MODE" "$N"
 printf 'passed:  %d\n' "$PASSED"
 if [ -n "$SKIPPED_LIST" ]; then printf '%sskipped (not verified):%s\n%s' "$Y" "$N" "$SKIPPED_LIST"; fi
+if [ -n "$WARN_LIST" ]; then printf '%swarnings (findings to review, not failures):%s\n%s' "$Y" "$N" "$WARN_LIST"; fi
 if [ -n "$FAILED_LIST" ]; then
   printf '%sfailed:%s\n%s' "$R" "$N" "$FAILED_LIST"
   exit 1

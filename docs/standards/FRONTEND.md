@@ -95,7 +95,18 @@ Code structure and accessibility rules live in `CODE_QUALITY.md` (Frontend speci
 - [ ] Accessibility checked by a tool, not only by eye: Lighthouse accessibility ≥ 90 and no serious/critical `axe` violations on key pages (`@axe-core/playwright` in e2e); keyboard-only walk-through of the main flow (`TESTING.md` frontend checklist).
 - [ ] Respects `prefers-reduced-motion` and `prefers-color-scheme` where the design uses motion or themes; text zoom to 200% doesn't break layout.
 
-## 10. Review checklist (per frontend file)
+## 10. User experience
+- [ ] **Feedback within 100 ms** for every action (pressed state, spinner, optimistic update); anything over 1 s shows progress.
+- [ ] **Optimistic updates** for low-risk actions (toggles, reorder, delete with undo) with rollback and a message on failure; money-moving actions confirm the server result.
+- [ ] **Errors** say what happened and what to do next, keep the user's input, and offer retry; no raw error codes or stack traces.
+- [ ] **Destructive actions** ask for confirmation or offer undo; the confirm button names the action ("Delete card").
+- [ ] **Forms:** labels (not only placeholders), correct `type`/`inputMode`/`autocomplete`, inline validation that matches the server's rules, server errors mapped to fields, focus moved to the first error, submit disabled while pending.
+- [ ] **Empty states** explain what goes here and offer the first action.
+- [ ] **Mobile:** tap targets ≥ 44 × 44 px, safe areas, no hover-only actions, inputs ≥ 16 px font (no iOS zoom), works at 360 px width.
+- [ ] **Stability:** no layout shift when data loads (skeletons with fixed size), scroll position kept on refetch, no flicker between loading and data.
+- [ ] **Session expiry** doesn't lose work: the user is told and returned to where they were.
+
+## 11. Review checklist (per frontend file)
 For each page, component, hook and API-client file:
 - [ ] What data does it need, where does it come from, and how many requests does it take? Any sequential awaits or nested fetch-on-render?
 - [ ] Is server state in the client cache with the right keys and invalidation?

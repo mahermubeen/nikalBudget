@@ -1,0 +1,147 @@
+# ai-repo-kit: managed file. Re-running install.sh updates it.
+#
+# Rules for mistakes the standards describe (docs/standards/REVIEW_CHECKLIST.md).
+# Run by scripts/check.sh --full when semgrep is installed. Every hit is a
+# candidate: read the code before calling it a finding. To silence a reviewed
+# false positive, add `// nosemgrep: <rule-id>` with a reason on that line.
+rules:
+  # ------------------------------------------------------------ system design / performance
+  - id: kit.await-in-loop
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      `await` inside a loop runs the calls one after another. If the iterations are
+      independent, run them together (Promise.all) or batch them in one query
+      (PERFORMANCE.md section 2). Keep it sequential only when order or a transaction requires it.
+    patterns:
+      - pattern-either:
+          - pattern-inside: for (...) { ... }
+          - pattern-inside: for (... of ...) { ... }
+          - pattern-inside: for (... in ...) { ... }
+          - pattern-inside: while (...) { ... }
+      - pattern: await $X
+      - pattern-not-inside: async function $F(...) { ... }
+      - pattern-not-inside: async (...) => { ... }
+
+  - id: kit.async-foreach
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      forEach does not wait for async callbacks: errors are lost and the function
+      returns before the work is done. Use for...of (sequential) or Promise.all(items.map(...)).
+    pattern: $ARR.forEach(async (...) => { ... })
+
+  - id: kit.fetch-in-effect-without-abort
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      fetch inside useEffect without an AbortController: a slow, stale response can
+      overwrite newer state (race). Use the app's data-fetching cache (TanStack Query/SWR)
+      or abort in the cleanup and ignore stale results (FRONTEND.md section 3).
+    patterns:
+      - pattern-inside: useEffect(...)
+      - pattern: fetch(...)
+      - pattern-not-inside: |
+          useEffect(() => { ... new AbortController() ... }, ...)
+
+  # ------------------------------------------------------------ correctness
+  - id: kit.toisostring-as-local-date
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      toISOString() is UTC. Used as a calendar date it is a day off for users ahead of
+      or behind UTC near midnight. Format the local date (getFullYear/getMonth/getDate)
+      or use the user's time zone (REVIEW_CHECKLIST.md section 1).
+    pattern-either:
+      - pattern: $D.toISOString().split("T")[0]
+      - pattern: $D.toISOString().slice(0, 10)
+      - pattern: $D.toISOString().substring(0, 10)
+
+  - id: kit.float-money-sum
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Summing amounts with parseFloat/Number accumulates floating-point error.
+      Sum integer cents (Math.round(x * 100)) or use SQL SUM / a decimal library (CODE_QUALITY.md, Types and data).
+    patterns:
+      - pattern-either:
+          - pattern: $ARR.reduce(($S, $I) => $S + parseFloat($E), ...)
+          - pattern: $ARR.reduce(($S, $I) => $S + Number($E), ...)
+      - metavariable-regex:
+          metavariable: $E
+          regex: (?i).*(amount|price|total|balance|cost|fee|limit|due|paid|cents|money).*
+
+  - id: kit.math-random-token
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Math.random() is not cryptographically secure. Use crypto.randomUUID() or crypto.getRandomValues().
+    patterns:
+      - pattern: Math.random()
+      - pattern-inside: |
+          $T = <... Math.random() ...>;
+      - metavariable-regex:
+          metavariable: $T
+          regex: (?i).*(token|secret|password|otp|code|key|nonce|salt|session).*
+
+  # ------------------------------------------------------------ API design
+  - id: kit.get-handler-writes
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A GET handler appears to create, update or delete data. GET must be safe to repeat,
+      prefetch and crawl (API_DESIGN.md section 2). Move the write to POST/PUT/PATCH.
+    patterns:
+      - pattern-either:
+          - pattern-inside: $APP.get($PATH, ...)
+          - pattern-inside: export async function GET(...) { ... }
+      - pattern-either:
+          - pattern: $DB.insert(...)
+          - pattern: $DB.update(...)
+          - pattern: $DB.delete(...)
+          - pattern: $X.create$Y(...)
+          - pattern: $X.upsert$Y(...)
+          - pattern: $X.delete$Y(...)
+
+  # ------------------------------------------------------------ security
+  - id: kit.dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Raw HTML rendering. Make sure the value is sanitised (DOMPurify) or never contains user data (SECURITY_CHECKLIST.md section 4).
+    pattern: <$EL dangerouslySetInnerHTML={...} />
+
+  - id: kit.sql-string-interpolation
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SQL built with string interpolation. Use parameters or a tagged sql`` template
+      that parameterises values (SECURITY_CHECKLIST.md section 4).
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $DB.query(`...${$X}...`)
+          - pattern: $DB.execute(`...${$X}...`)
+          - pattern: $DB.raw(`...${$X}...`)
+          - pattern: $DB.$queryRawUnsafe(...)
+          - pattern: $DB.$executeRawUnsafe(...)
+
+  - id: kit.python-sql-fstring
+    languages: [python]
+    severity: ERROR
+    message: SQL built with an f-string or %-formatting. Pass parameters to execute() instead.
+    pattern-either:
+      - pattern: $CUR.execute(f"...")
+      - pattern: $CUR.execute("..." % $X)
+      - pattern: $CUR.execute("...".format(...))
+
+  # ------------------------------------------------------------ hygiene
+  - id: kit.console-log
+    languages: [javascript, typescript]
+    severity: INFO
+    message: Debug console.log left in code. Remove it, or use the app's logger with a level (CODE_QUALITY.md, Hygiene).
+    paths:
+      exclude:
+        - "scripts/"
+        - "*.config.*"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+    pattern: console.log(...)
