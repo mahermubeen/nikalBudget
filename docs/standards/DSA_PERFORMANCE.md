@@ -65,12 +65,12 @@ Full guide: `SYSTEM_DESIGN.md` (caching, rate limiting, queues, load balancing, 
 - [ ] Real-time (WebSockets/SSE): heartbeat, reconnection with backoff, ordering/dedup, backpressure, auth on connect.
 - [ ] No in-memory state that breaks with two instances.
 
-## Frontend performance
-- [ ] Bundle: code-split routes, lazy-load heavy components, no whole-library imports for one function.
-- [ ] Images: right size and format, lazy-loaded, explicit dimensions (no layout shift).
-- [ ] Lists > 100 items are virtualised (FlatList / FlashList on mobile, virtual lists on web).
-- [ ] Avoid re-renders: stable props, memoisation only where profiling shows it helps.
-- [ ] Debounce/throttle input-driven requests; cancel stale requests; disable submit while pending. This saves cost and load but is not a security control: the server still rate-limits.
+## Frontend and API performance
+Full guides: `FRONTEND.md` (bundles, data fetching, rendering, SSR, PWA, mobile) and `PERFORMANCE.md` (API call efficiency, server runtime, serverless regions, caching layers). Quick checks on every diff:
+- [ ] Independent requests and awaits run in parallel, not in sequence; no fetch per list item.
+- [ ] Heavy components and routes are lazy-loaded; no whole-library imports for one function.
+- [ ] Lists > 100 items are virtualised; no expensive work during render.
+- [ ] Server state lives in a client cache with correct invalidation; stale requests are cancelled; input-driven requests debounced (UX and cost, not security: the server still rate-limits).
 - [ ] Core Web Vitals budget (LCP < 2.5s, INP < 200ms, CLS < 0.1) checked with Lighthouse for public pages.
 
 ## How to verify

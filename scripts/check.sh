@@ -18,6 +18,9 @@
 #   CHECK_EXTRA_FULL="npm run test:e2e"     # extra commands, full mode only
 #   RLS_EXEMPT="schema_migrations"          # tables allowed without row level security
 #   CLIENT_ENV_ALLOW="NEXT_PUBLIC_X_TOKEN"  # client env vars reviewed and known to be public
+#   SKIP_ANALYZERS="jscpd semgrep"          # --full analyzers to skip (knip madge jscpd semgrep size-limit lhci vulture radon)
+#   JSCPD_THRESHOLD=5                       # max % duplicated code before jscpd fails
+#   SEMGREP_CONFIG=p/default                # semgrep ruleset
 
 set -uo pipefail
 
@@ -41,6 +44,9 @@ CHECK_EXTRA_FAST=""
 CHECK_EXTRA_FULL=""
 RLS_EXEMPT=""
 CLIENT_ENV_ALLOW=""
+SKIP_ANALYZERS=""
+JSCPD_THRESHOLD=5
+SEMGREP_CONFIG=p/default
 # shellcheck disable=SC1091
 [ -f .checkrc ] && . ./.checkrc
 
@@ -97,6 +103,7 @@ MIGRATION_SQL='(^|/)(migrations|drizzle)/.*\.sql$'
 { has_file "$MIGRATION_SQL" || [ -f alembic.ini ] || has_file '(^|/)schema\.prisma$'; } && add database
 add secrets
 add client
+add analyzers   # --full only; runs last, after builds
 
 printf '%sstacks:%s%s   mode: %s\n\n' "$B" "$N" "$STACKS" "$MODE"
 [ "$MODE" = list ] && exit 0
@@ -393,6 +400,71 @@ check_client() {
   run "client: no secret-named public env vars" client_env_secrets
   if has_file '\.(jsx|tsx|vue|svelte|js|ts|mjs)$'; then
     run "client: no service-role key in client code" service_role_in_client
+  fi
+}
+
+# ---------------------------------------------------------------- analyzers (--full)
+# Dead code, circular imports, duplication, SAST rules, bundle and web-vitals budgets,
+# complexity. Each runs only when its tool is installed (or the project configured it);
+# otherwise it's reported as skipped with an install hint. See docs/standards/FRONTEND.md
+# and PERFORMANCE.md. Turn one off with SKIP_ANALYZERS in .checkrc.
+node_bin() { [ -x "node_modules/.bin/$1" ] && { echo "node_modules/.bin/$1"; return; }; have "$1" && { echo "$1"; return; }; return 1; }
+analyzer_on() { case " $SKIP_ANALYZERS " in *" $1 "*) return 1 ;; esac; return 0; }
+on_stack() { case " $STACKS " in *" $1 "*) return 0 ;; esac; return 1; }
+
+js_src_dirs() {
+  local d out=""
+  for d in src app client server lib shared pages components api; do [ -d "$d" ] && out="$out $d"; done
+  echo "${out:-.}"
+}
+
+check_analyzers() {
+  [ "$MODE" = full ] || return
+  local t
+  if on_stack node; then
+    if analyzer_on knip; then
+      if t=$(node_bin knip); then run "analyze: dead code and unused deps (knip)" "$t" --no-progress
+      else skipped "analyze: dead code (knip)" "npm i -D knip, or SKIP_ANALYZERS=knip"; fi
+    fi
+    if analyzer_on madge; then
+      if t=$(node_bin madge); then
+        local ts=""; [ -f tsconfig.json ] && ts="--ts-config tsconfig.json"
+        # shellcheck disable=SC2086,SC2046  # both expand to separate args on purpose
+        run "analyze: circular imports (madge)" "$t" --circular --no-spinner --extensions ts,tsx,js,jsx,mjs $ts $(js_src_dirs)
+      else skipped "analyze: circular imports (madge)" "npm i -D madge, or SKIP_ANALYZERS=madge"; fi
+    fi
+    if analyzer_on size-limit; then
+      if grep -q '"size-limit"' package.json || ls .size-limit* >/dev/null 2>&1; then
+        if t=$(node_bin size-limit); then run "analyze: bundle size budget (size-limit)" "$t"
+        else skipped "analyze: bundle size (size-limit)" "size-limit configured but not installed"; fi
+      else skipped "analyze: bundle size budget" "no size-limit config; add one (docs/standards/FRONTEND.md section 1)"; fi
+    fi
+    if analyzer_on lhci && ls lighthouserc.* .lighthouserc.* >/dev/null 2>&1; then
+      if t=$(node_bin lhci); then run "analyze: Lighthouse budgets (lhci)" "$t" autorun
+      else skipped "analyze: Lighthouse (lhci)" "lighthouserc found but @lhci/cli not installed"; fi
+    fi
+  fi
+  if analyzer_on jscpd; then
+    if t=$(node_bin jscpd); then
+      run "analyze: duplicated code <= ${JSCPD_THRESHOLD}% (jscpd)" "$t" --silent --gitignore --threshold "$JSCPD_THRESHOLD" \
+        --ignore '**/node_modules/**,**/dist/**,**/build/**,**/.next/**,**/coverage/**,**/migrations/**,**/*.lock,**/*.json,**/*.md' .
+    else skipped "analyze: duplicated code (jscpd)" "npm i -g jscpd, or SKIP_ANALYZERS=jscpd"; fi
+  fi
+  if analyzer_on semgrep; then
+    if have semgrep; then run "analyze: SAST rules (semgrep $SEMGREP_CONFIG)" semgrep scan --config "$SEMGREP_CONFIG" --metrics=off --error --quiet
+    else skipped "analyze: SAST rules (semgrep)" "brew install semgrep, or SKIP_ANALYZERS=semgrep"; fi
+  fi
+  if on_stack python; then
+    if analyzer_on vulture; then
+      if t=$(py_tool vulture); then run_sh "analyze: python dead code (vulture)" "$t . --min-confidence 80 --exclude .venv,venv,node_modules,build,dist"
+      else skipped "analyze: python dead code (vulture)" "pip install vulture"; fi
+    fi
+    if analyzer_on radon; then
+      if t=$(py_tool radon); then
+        run_sh "analyze: python complexity, nothing rank D or worse (radon)" \
+          "out=\$($t cc -n D -s -e '.venv/*,venv/*,node_modules/*,tests/*' .); [ -z \"\$out\" ] || { echo \"\$out\"; exit 1; }"
+      else skipped "analyze: python complexity (radon)" "pip install radon"; fi
+    fi
   fi
 }
 
