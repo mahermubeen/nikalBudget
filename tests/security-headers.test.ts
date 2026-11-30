@@ -21,6 +21,13 @@ describe("security headers", () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
+  it("fonts are self-hosted: no third-party font origins (F-018)", () => {
+    const csp = SECURITY_HEADERS["Content-Security-Policy"];
+    expect(csp).toContain("font-src 'self'");
+    expect(csp).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    expect(readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8")).not.toMatch(/fonts\.googleapis/);
+  });
+
   it("the API runs next to the database", () => {
     expect(vercel.regions).toEqual(["sin1"]);
   });
