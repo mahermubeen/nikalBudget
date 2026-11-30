@@ -71,6 +71,25 @@ export function assertAuthConfigured(env: NodeJS.ProcessEnv = process.env): "sup
   return "dev";
 }
 
+/** What sign-up tells the browser when the email may need confirming (or already exists). */
+export const SIGNUP_CHECK_EMAIL = {
+  message: "Signup successful. Please check your email to verify your account, then log in.",
+  emailConfirmationRequired: true,
+} as const;
+
+/**
+ * The response for a failed Supabase sign-up. "Already registered" gets the same
+ * answer as a new account, so sign-up does not reveal which emails exist
+ * (audit finding F-005); other errors (e.g. a weak password) are shown as they are.
+ */
+export function signupErrorResponse(error: { message: string }): { status: number; body: Record<string, unknown> } {
+  if (/already (been )?registered|already exists|user_already_exists/i.test(error.message)) {
+    console.warn("Signup for an existing email (answered like a new account)");
+    return { status: 200, body: { ...SIGNUP_CHECK_EMAIL } };
+  }
+  return { status: 400, body: { message: error.message } };
+}
+
 export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): string {
   const secret = env.SESSION_SECRET;
   if (secret && secret.length >= 32) return secret;
@@ -182,8 +201,17 @@ export async function setupAuth(app: Express) {
         password,
         options: { data: { first_name: firstName, last_name: lastName } },
       });
-      if (error) return res.status(400).json({ message: error.message });
+      if (error) {
+        const { status, body } = signupErrorResponse(error);
+        return res.status(status).json(body);
+      }
       if (!data.user) return res.status(400).json({ message: "Failed to create user" });
+      // With email confirmation on, Supabase answers an existing email with a fake user
+      // that has no identities. Don't store it (its email would collide with the real
+      // row and turn into a 500); answer exactly like a new account (F-005).
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return res.json(SIGNUP_CHECK_EMAIL);
+      }
 
       await storage.upsertUser({
         id: data.user.id,
@@ -204,10 +232,7 @@ export async function setupAuth(app: Express) {
         });
         return res.json({ message: "Signup successful", user: { id: data.user.id, email: data.user.email } });
       }
-      res.json({
-        message: "Signup successful. Please check your email to verify your account, then log in.",
-        emailConfirmationRequired: true,
-      });
+      res.json(SIGNUP_CHECK_EMAIL);
     } catch (err) {
       next(err);
     }
