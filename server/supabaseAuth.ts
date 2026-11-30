@@ -100,18 +100,37 @@ export function resolveSessionSecret(env: NodeJS.ProcessEnv = process.env): stri
   return randomBytes(32).toString("hex");
 }
 
+/**
+ * Session store settings (audit finding F-009). By default connect-pg-simple runs an
+ * UPDATE on every request (touch) and keeps a prune timer per instance. Touch only
+ * moves the row's expiry, not the cookie's (that changes when the session is saved:
+ * login, token refresh), so it is turned off; expired rows are pruned at sign-in.
+ */
+export const SESSION_STORE_OPTIONS = (ttlMs: number) => ({
+  pool, // reuse the app's pool: one set of connections per instance
+  createTableIfMissing: false,
+  ttl: ttlMs / 1000, // seconds
+  tableName: "sessions",
+  disableTouch: true,
+  pruneSessionInterval: false as const,
+});
+
+/** Deletes expired sessions (indexed on expire). Never fails the request that triggers it. */
+export async function pruneExpiredSessions(db: { query: (q: string) => Promise<unknown> } = pool): Promise<void> {
+  try {
+    await db.query("DELETE FROM sessions WHERE expire < now()");
+  } catch (err) {
+    console.warn("Session prune failed:", (err as Error).message);
+  }
+}
+
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
   const PgStore = connectPg(session);
   return session({
     name: "nb.sid",
     secret: resolveSessionSecret(),
-    store: new PgStore({
-      pool, // reuse the app's pool: one set of connections per instance
-      createTableIfMissing: false,
-      ttl: sessionTtl,
-      tableName: "sessions",
-    }),
+    store: new PgStore(SESSION_STORE_OPTIONS(sessionTtl)),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -130,6 +149,7 @@ function logIn(req: Request, user: SessionUser): Promise<void> {
       if (err) return reject(err);
       (req.session as any).user = user;
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
+      void pruneExpiredSessions();
     });
   });
 }
