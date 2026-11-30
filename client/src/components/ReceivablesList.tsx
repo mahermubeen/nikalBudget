@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus, HandCoins, Pencil, Trash2 } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
-import { formatDate } from "@/lib/dateUtils";
+import { formatDate, localDateString } from "@/lib/dateUtils";
 import { debtProgress } from "@/lib/debt";
 import { SortableList } from "@/components/SortableList";
 import { DebtProgress } from "@/components/DebtProgress";
@@ -18,7 +18,7 @@ interface ReceivablesListProps {
   onReceive: (item: Receivable) => void;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDateString();
 
 /** Money the user gave to others and expects back. */
 export function ReceivablesList({ receivables, currencyCode, onAdd, onEdit, onDelete, onReorder, onReceive }: ReceivablesListProps) {

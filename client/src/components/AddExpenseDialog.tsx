@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { parseISO } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -109,8 +110,9 @@ export function AddExpenseDialog({ open, onOpenChange, onAdd, onUpdate, initialD
   };
 
   const formatStatementPeriod = (statement: CardStatement) => {
-    const statementDate = new Date(statement.statementDate);
-    const dueDate = new Date(statement.dueDate);
+    // parseISO reads YYYY-MM-DD as a local date; new Date() would read it as UTC.
+    const statementDate = parseISO(statement.statementDate);
+    const dueDate = parseISO(statement.dueDate);
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     // Format: "Sept 27 - Oct 5" (short format for current year) or "Sept 27 - Oct 5, 2024" for other years

@@ -22,6 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatCurrency } from "@/lib/currency";
+import { createDateString } from "@/lib/dateUtils";
 import { Loader2, TrendingDown, Wallet, CreditCard, Calculator, ArrowRight } from "lucide-react";
 import { useApiMutation, toggleStatusIn, removeFrom, reorderIn } from "@/hooks/useApiMutation";
 import type { Budget, Income, Expense, CreditCard as Card, Loan, Receivable } from "@shared/schema";
@@ -459,13 +460,12 @@ export default function Home() {
   const cardOptions = cards
     .filter((card: Card) => card.availableLimit && parseFloat(card.availableLimit) > 0)
     .map((card: Card) => {
-      // Construct a due date for the current month based on card's dueDay
-      const dueDate = new Date(year, month - 1, card.dueDay);
+      // The card's due date in the viewed month (local date, clamped to short months).
       return {
         id: card.id,
         nickname: card.nickname,
         availableLimit: parseFloat(card.availableLimit || '0'),
-        dueDate: dueDate.toISOString().split('T')[0], // Format as YYYY-MM-DD
+        dueDate: createDateString(year, month, card.dueDay),
       };
     });
 

@@ -1,5 +1,13 @@
 import { format, addMonths, addDays, getDaysInMonth, setDate, differenceInDays, parseISO } from 'date-fns';
 
+/**
+ * A Date as YYYY-MM-DD in the user's local time zone. Never use toISOString() for
+ * this: it is UTC, so near midnight it gives yesterday or tomorrow (finding F-002).
+ */
+export function localDateString(date: Date = new Date()): string {
+  return format(date, 'yyyy-MM-dd');
+}
+
 export function formatDate(dateString: string | Date): string {
   const date = typeof dateString === 'string' ? parseISO(dateString) : dateString;
   return format(date, 'MMM d, yyyy');
