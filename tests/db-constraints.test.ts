@@ -55,3 +55,22 @@ describe("constraint errors map to client errors", () => {
     expect(constraintError(new Error("boom"))).toBeUndefined();
   });
 });
+
+describe("timestamps are timestamptz (F-015)", () => {
+  it("every created_at / updated_at column stores an instant", async () => {
+    const res: any = await db.execute(sql`
+      SELECT table_name, column_name, data_type FROM information_schema.columns
+      WHERE table_schema = 'public' AND column_name IN ('created_at', 'updated_at')`);
+    const rows = res.rows ?? res;
+    expect(rows.length).toBeGreaterThanOrEqual(9);
+    for (const r of rows) expect(`${r.table_name}.${r.column_name}: ${r.data_type}`).toMatch(/timestamp with time zone$/);
+  });
+
+  it("the conversion reads existing values as UTC", async () => {
+    await db.execute(sql`CREATE TEMP TABLE ts_probe (created_at timestamp)`);
+    await db.execute(sql`INSERT INTO ts_probe VALUES ('2026-11-30 10:00:00')`);
+    await db.execute(sql`ALTER TABLE ts_probe ALTER COLUMN created_at SET DATA TYPE timestamp with time zone USING created_at AT TIME ZONE 'UTC'`);
+    const res: any = await db.execute(sql`SELECT created_at FROM ts_probe`);
+    expect(new Date((res.rows ?? res)[0].created_at).toISOString()).toBe("2026-11-30T10:00:00.000Z");
+  });
+});

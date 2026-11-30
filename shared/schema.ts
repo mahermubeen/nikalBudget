@@ -36,8 +36,8 @@ export const users = pgTable("users", {
   phoneNumber: varchar("phone_number", { length: 20 }),
   profileImageUrl: varchar("profile_image_url"),
   currencyCode: varchar("currency_code", { length: 3 }).default('PKR').notNull(),
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -65,7 +65,7 @@ export const creditCards = pgTable("credit_cards", {
   totalLimit: decimal("total_limit", { precision: 12, scale: 2 }), // Total credit limit
   availableLimit: decimal("available_limit", { precision: 12, scale: 2 }), // Available limit for withdrawal
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   index("idx_credit_cards_user_display").on(table.userId, table.displayOrder),
   check("credit_cards_days_valid", sql`${table.statementDay} BETWEEN 1 AND 31 AND ${table.dueDay} BETWEEN 1 AND 31`),
@@ -102,7 +102,7 @@ export const cardStatements = pgTable("card_statements", {
   availableLimit: decimal("available_limit", { precision: 12, scale: 2 }).notNull(),
   status: varchar("status", { length: 20 }).notNull().default('pending'), // 'pending' | 'done'
   paidDate: date("paid_date"),
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   // One statement per card per month; also serves lookups by card_id.
   uniqueIndex("uq_card_statements_card_year_month").on(table.cardId, table.year, table.month),
@@ -140,7 +140,7 @@ export const loans = pgTable("loans", {
   nextDueDate: date("next_due_date"),
   recurring: boolean("recurring").notNull().default(true),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   index("idx_loans_user_display").on(table.userId, table.displayOrder),
   check("loans_total_or_installment", sql`${table.totalAmount} IS NOT NULL OR ${table.installmentAmount} IS NOT NULL`),
@@ -174,7 +174,7 @@ export const receivables = pgTable("receivables", {
   receivedAmount: decimal("received_amount", { precision: 12, scale: 2 }).notNull().default('0'),
   promisedDate: date("promised_date"), // when they said they'd pay back
   displayOrder: integer("display_order").notNull().default(0),
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   index("idx_receivables_user_display").on(table.userId, table.displayOrder),
   check("receivables_amounts_valid", sql`${table.totalAmount} >= 0 AND ${table.receivedAmount} >= 0 AND ${table.receivedAmount} <= ${table.totalAmount}`),
@@ -194,7 +194,7 @@ export const budgets = pgTable("budgets", {
   year: integer("year").notNull(),
   month: integer("month").notNull(), // 1-12
   balanceUsed: decimal("balance_used", { precision: 12, scale: 2 }).default('0').notNull(), // Balance used from afterCardPayments
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   // One budget per user per month; also serves lookups by user_id.
   uniqueIndex("uq_budgets_user_year_month").on(table.userId, table.year, table.month),
@@ -231,7 +231,7 @@ export const incomes = pgTable("incomes", {
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
   // Set on cash-out incomes: the card the money was drawn from (null for other incomes).
   cashOutCardId: varchar("cash_out_card_id").references(() => creditCards.id, { onDelete: 'set null' }),
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   index("idx_incomes_budget_display").on(table.budgetId, table.displayOrder),
   index("idx_incomes_cash_out_card").on(table.cashOutCardId),
@@ -267,7 +267,7 @@ export const expenses = pgTable("expenses", {
   linkedCardStatementId: varchar("linked_card_statement_id").references(() => cardStatements.id, { onDelete: 'set null' }),
   linkedLoanId: varchar("linked_loan_id").references(() => loans.id, { onDelete: 'set null' }),
   displayOrder: integer("display_order").notNull().default(0), // User-defined display order
-  createdAt: timestamp("created_at").defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (table) => [
   index("idx_expenses_budget_display").on(table.budgetId, table.displayOrder),
   index("idx_expenses_linked_statement").on(table.linkedCardStatementId),
