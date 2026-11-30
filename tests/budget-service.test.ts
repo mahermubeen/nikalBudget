@@ -371,3 +371,48 @@ describe("to receive", () => {
     expect((await me.delete(`/api/receivables/${a.id}`)).status).toBe(404);
   });
 });
+
+describe("paid and received dates use the user's local date (F-002b)", () => {
+  // The client's "today" may be the UTC date's neighbour (UTC+5 after 19:00 UTC, or west of UTC).
+  const utcToday = () => new Date().toISOString().slice(0, 10);
+  const shift = (date: string, days: number) => {
+    const d = new Date(`${date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it("records the date the client sends when marking an income paid", async () => {
+    const tomorrow = shift(utcToday(), 1); // e.g. 02:00 in Pakistan while it is still yesterday in UTC
+    const res = await me.post("/api/budgets/2031/3/incomes").send({ source: "Salary", amount: "100" });
+    expect((await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done", clientDate: tomorrow })).status).toBe(200);
+    const [row] = await db.select().from(schema.incomes).where(eq(schema.incomes.id, res.body.income.id));
+    expect(row.paidDate).toBe(tomorrow);
+  });
+
+  it("records the client's date for an expense and for a received payment", async () => {
+    const yesterday = shift(utcToday(), -1);
+    const exp = await me.post("/api/budgets/2031/3/expenses").send({ label: "Rent", amount: "50" });
+    await me.patch(`/api/expenses/${exp.body.expense.id}/status`).send({ status: "done", clientDate: yesterday });
+    const [expense] = await db.select().from(schema.expenses).where(eq(schema.expenses.id, exp.body.expense.id));
+    expect(expense.paidDate).toBe(yesterday);
+
+    const rec = await me.post("/api/receivables").send({ name: "Zara F-002b", totalAmount: "300" });
+    await me.post(`/api/receivables/${rec.body.receivable.id}/payments`).send({ amount: "100", year: 2031, month: 4, clientDate: yesterday });
+    const [income] = await db.select().from(schema.incomes).where(eq(schema.incomes.source, "Received – Zara F-002b"));
+    expect(income.paidDate).toBe(yesterday);
+  });
+
+  it("rejects a date that is not today anywhere (no backdating)", async () => {
+    const res = await me.post("/api/budgets/2031/3/incomes").send({ source: "Bonus", amount: "10" });
+    const backdated = await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done", clientDate: shift(utcToday(), -3) });
+    expect(backdated.status).toBe(400);
+    expect(backdated.body.message).toMatch(/today/);
+  });
+
+  it("falls back to the server's UTC date when the client sends none", async () => {
+    const res = await me.post("/api/budgets/2031/3/incomes").send({ source: "Gift", amount: "10" });
+    await me.patch(`/api/incomes/${res.body.income.id}/status`).send({ status: "done" });
+    const [row] = await db.select().from(schema.incomes).where(eq(schema.incomes.id, res.body.income.id));
+    expect(row.paidDate).toBe(utcToday());
+  });
+});

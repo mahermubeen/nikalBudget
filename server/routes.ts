@@ -299,7 +299,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", idParam),
     validate("body", statusBody),
     asyncRoute(async (req, res) => {
-      await budgetService.setIncomeStatus(getUserId(req), req.params.id, req.body.status);
+      await budgetService.setIncomeStatus(getUserId(req), req.params.id, req.body.status, req.body.clientDate);
       res.json({ message: "Status updated successfully" });
     }),
   );
@@ -361,7 +361,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", idParam),
     validate("body", statusBody),
     asyncRoute(async (req, res) => {
-      await budgetService.setExpenseStatus(getUserId(req), req.params.id, req.body.status);
+      await budgetService.setExpenseStatus(getUserId(req), req.params.id, req.body.status, req.body.clientDate);
       res.json({ message: "Status updated successfully" });
     }),
   );
@@ -414,7 +414,7 @@ export async function registerRoutes(app: Express): Promise<void> {
     validate("params", yearMonthParams),
     validate("body", cashOutBody),
     asyncRoute(async (req, res) => {
-      await budgetService.applyCashOut(getUserId(req), req.params as YearMonth, req.body.withdrawals);
+      await budgetService.applyCashOut(getUserId(req), req.params as YearMonth, req.body.withdrawals, req.body.clientDate);
       res.json({ message: "Cash-out plan applied successfully" });
     }),
   );

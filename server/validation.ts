@@ -2,6 +2,7 @@
 // before anything reaches storage. Shapes match what client/src sends.
 import { z } from "zod";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
+import { isPlausibleToday } from "./dates";
 
 /** Money as the client sends it ("1200", "1200.5", "1200.", or a number). Normalised to "1200.50". */
 export const money = z
@@ -17,6 +18,8 @@ const name = (max: number) => z.string().trim().min(1).max(max);
 const day = z.coerce.number().int().min(1).max(31);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD");
 const status = z.enum(["pending", "done"]);
+/** The user's local date for paid/received records; must be today in some time zone (F-002b). */
+const clientDate = isoDate.refine((d) => isPlausibleToday(d), { message: "must be today's date on your device" }).optional();
 
 export const idParam = z.object({ id });
 export const cardIdParam = z.object({ cardId: id });
@@ -115,6 +118,7 @@ export const receivePaymentBody = z
     addAsIncome: z.boolean().default(true),
     year: z.coerce.number().int().min(2000).max(2100),
     month: z.coerce.number().int().min(1).max(12),
+    clientDate,
   })
   .refine((v) => Number(v.amount) > 0, { message: "Amount must be more than 0", path: ["amount"] });
 
@@ -135,7 +139,7 @@ export const createExpenseBody = expenseBody.extend({
   linkedLoanId: id.optional(),
 });
 
-export const statusBody = z.object({ status });
+export const statusBody = z.object({ status, clientDate });
 
 export const reorderBody = z.object({
   items: z.array(z.object({ id, displayOrder: z.number().int().min(0).max(10_000) })).max(500),
@@ -146,6 +150,7 @@ export const cashOutBody = z.object({
     .array(z.object({ cardId: id, amount: z.coerce.number().positive().max(1e10) }))
     .max(100),
   balance: z.number().optional(),
+  clientDate,
 });
 
 type Part = "body" | "params" | "query";

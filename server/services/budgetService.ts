@@ -124,7 +124,7 @@ export class BudgetService {
   }
 
   /** Confirming a cash-out income lowers the card's available limit; un-confirming restores it. */
-  setIncomeStatus(userId: string, id: string, status: "pending" | "done"): Promise<void> {
+  setIncomeStatus(userId: string, id: string, status: "pending" | "done", paidDate?: string): Promise<void> {
     return this.storage.transaction(async (s) => {
       const income = await s.getIncomeById(userId, id);
       if (!income) throw notFound("Income");
@@ -134,7 +134,7 @@ export class BudgetService {
         const card = await s.getCardByNickname(userId, nickname);
         if (card) await s.adjustCardLimit(userId, card.id, status === "done" ? negate(income.amount) : income.amount);
       }
-      await s.updateIncomeStatus(userId, id, status);
+      await s.updateIncomeStatus(userId, id, status, paidDate);
     });
   }
 
@@ -204,7 +204,7 @@ export class BudgetService {
    * total due, marks it paid and frees that much of the card's limit.
    * Un-paying reverses all three.
    */
-  setExpenseStatus(userId: string, id: string, status: "pending" | "done"): Promise<void> {
+  setExpenseStatus(userId: string, id: string, status: "pending" | "done", paidDate: string = today()): Promise<void> {
     return this.storage.transaction(async (s) => {
       const expense = await s.getExpenseById(userId, id);
       if (!expense) throw notFound("Expense");
@@ -219,7 +219,7 @@ export class BudgetService {
         if (statement) {
           await s.adjustCardLimit(userId, statement.cardId, paying ? expense.amount : negate(expense.amount));
           if (paying) {
-            await s.adjustStatementTotalDue(userId, statement.id, negate(expense.amount), { status: "done", paidDate: today() });
+            await s.adjustStatementTotalDue(userId, statement.id, negate(expense.amount), { status: "done", paidDate });
           } else {
             await s.adjustStatementTotalDue(userId, statement.id, expense.amount, { status: "pending", paidDate: null });
             await s.setBudgetBalanceUsed(userId, expense.budgetId, "0");
@@ -232,7 +232,7 @@ export class BudgetService {
         await s.adjustLoanPaid(userId, expense.linkedLoanId, paying ? expense.amount : negate(expense.amount));
       }
 
-      await s.updateExpenseStatus(userId, id, status);
+      await s.updateExpenseStatus(userId, id, status, paidDate);
     });
   }
 
@@ -324,7 +324,13 @@ export class BudgetService {
   receivePayment(
     userId: string,
     id: string,
-    { amount, addAsIncome, year, month }: { amount: Money; addAsIncome: boolean; year: number; month: number },
+    {
+      amount,
+      addAsIncome,
+      year,
+      month,
+      clientDate,
+    }: { amount: Money; addAsIncome: boolean; year: number; month: number; clientDate?: string },
   ): Promise<Receivable> {
     return this.storage.transaction(async (s) => {
       const entry = await s.getReceivableById(userId, id);
@@ -344,7 +350,7 @@ export class BudgetService {
           amount,
           recurring: false,
           status: "done",
-          paidDate: today(),
+          paidDate: clientDate ?? today(),
         });
       }
       return updated;
@@ -353,7 +359,12 @@ export class BudgetService {
 
   // ---------------------------------------------------------------- cash-out planner
   /** Withdraws from cards: lowers each card's limit and records (or tops up) a confirmed cash-out income. */
-  applyCashOut(userId: string, ym: YearMonth, withdrawals: { cardId: string; amount: number }[]): Promise<void> {
+  applyCashOut(
+    userId: string,
+    ym: YearMonth,
+    withdrawals: { cardId: string; amount: number }[],
+    paidDate: string = today(),
+  ): Promise<void> {
     return this.storage.transaction(async (s) => {
       const budget = await s.getOrCreateBudget(userId, ym.year, ym.month);
       const [incomes, cards] = await Promise.all([s.getIncomes(userId, budget.id), s.getCreditCards(userId)]);
@@ -380,7 +391,7 @@ export class BudgetService {
               amount,
               recurring: false,
               status: "done", // money already withdrawn
-              paidDate: today(),
+              paidDate,
             }),
           );
         }

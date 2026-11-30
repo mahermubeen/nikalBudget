@@ -24,6 +24,7 @@ import {
   type InsertExpense,
 } from "@shared/schema";
 import { db as defaultDb } from "./db";
+import { utcDate } from "./dates";
 import { eq, and, asc, sql, inArray, gte, lte, type SQL } from "drizzle-orm";
 
 // Every method that touches user data takes `userId` and filters on it in SQL,
@@ -633,8 +634,9 @@ export class DatabaseStorage {
   }
 }
 
+/** Server-side fallback for paid dates when the client sent none (UTC). */
 export function today(): string {
-  return new Date().toISOString().split("T")[0];
+  return utcDate();
 }
 
 export const storage = new DatabaseStorage();

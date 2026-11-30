@@ -22,7 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatCurrency } from "@/lib/currency";
-import { createDateString } from "@/lib/dateUtils";
+import { createDateString, localDateString } from "@/lib/dateUtils";
 import { Loader2, TrendingDown, Wallet, CreditCard, Calculator, ArrowRight } from "lucide-react";
 import { useApiMutation, toggleStatusIn, removeFrom, reorderIn } from "@/hooks/useApiMutation";
 import type { Budget, Income, Expense, CreditCard as Card, Loan, Receivable } from "@shared/schema";
@@ -260,7 +260,7 @@ export default function Home() {
   });
 
   const toggleIncomeStatus = useApiMutation<{ id: string; status: string }>({
-    request: ({ id, status }) => apiRequest('PATCH', `/api/incomes/${id}/status`, { status: status === 'done' ? 'pending' : 'done' }),
+    request: ({ id, status }) => apiRequest('PATCH', `/api/incomes/${id}/status`, { status: status === 'done' ? 'pending' : 'done', clientDate: localDateString() }),
     optimistic: { key: budgetKey, update: toggleStatusIn('incomes') },
     invalidate: [budgetKey, cardsKey],
     errorMessage: "Failed to update status",
@@ -293,7 +293,7 @@ export default function Home() {
   });
 
   const toggleExpenseStatus = useApiMutation<{ id: string; status: string }>({
-    request: ({ id, status }) => apiRequest('PATCH', `/api/expenses/${id}/status`, { status: status === 'done' ? 'pending' : 'done' }),
+    request: ({ id, status }) => apiRequest('PATCH', `/api/expenses/${id}/status`, { status: status === 'done' ? 'pending' : 'done', clientDate: localDateString() }),
     optimistic: { key: budgetKey, update: toggleStatusIn('expenses') },
     invalidate: [budgetKey, cardsKey, loansKey], // card limits and loan paid totals move too
     errorTitle: "Cannot mark as paid", // e.g. not enough received balance for a card bill
@@ -408,7 +408,7 @@ export default function Home() {
 
   const receivePayment = useApiMutation<{ id: string; amount: string; addAsIncome: boolean }>({
     request: ({ id, amount, addAsIncome }) =>
-      apiRequest('POST', `/api/receivables/${id}/payments`, { amount, addAsIncome, year, month }),
+      apiRequest('POST', `/api/receivables/${id}/payments`, { amount, addAsIncome, year, month, clientDate: localDateString() }),
     invalidate: [receivablesKey, budgetKey],
     onSuccess: () => setReceivingFrom(null),
     successToast: "Payment recorded",
@@ -417,7 +417,7 @@ export default function Home() {
   });
 
   const applyCashOutPlan = useApiMutation<{ withdrawals: { cardId: string; amount: number }[]; balance: number }>({
-    request: ({ withdrawals }) => apiRequest('POST', `/api/budgets/${year}/${month}/cash-out`, { withdrawals }),
+    request: ({ withdrawals }) => apiRequest('POST', `/api/budgets/${year}/${month}/cash-out`, { withdrawals, clientDate: localDateString() }),
     invalidate: [budgetKey, cardsKey],
     onSuccess: () => setShowCashOutPlanner(false),
     successToast: "Cash-out plan applied successfully",
