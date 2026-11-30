@@ -287,6 +287,18 @@ export async function registerRoutes(app: Express): Promise<void> {
     }),
   );
 
+  // ------------------------------------------------------------------ dashboard
+  // One request for the whole month screen (read-only).
+  app.get(
+    "/api/dashboard/:year/:month",
+    isAuthenticated,
+    validate("params", yearMonthParams),
+    asyncRoute(async (req, res) => {
+      const { year, month } = req.params as YearMonth;
+      res.json(await budgetService.getDashboard(getUserId(req), year, month));
+    }),
+  );
+
   // ------------------------------------------------------------------ incomes
   app.post(
     "/api/budgets/:year/:month/incomes",

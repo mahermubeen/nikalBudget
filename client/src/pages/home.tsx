@@ -53,12 +53,11 @@ interface BudgetData {
   };
 }
 
-interface CardsData {
+interface DashboardData extends BudgetData {
   cards: Card[];
-}
-
-interface LoansData {
   loans: Loan[];
+  receivables: Receivable[];
+  nextMonthExists: boolean;
 }
 
 export default function Home() {
@@ -103,53 +102,19 @@ export default function Home() {
 
   const currencyCode = user?.currencyCode || 'PKR';
 
-  // Fetch budget data for current month
-  const { data: budgetData, isLoading: budgetLoading } = useQuery<BudgetData>({
-    queryKey: ['/api/budgets', year, month],
+  // The whole month screen in one request (audit finding F-012): month, cards, loans,
+  // receivables and whether next month exists.
+  const dashboardKey = ['/api/dashboard', year, month] as const;
+  const { data: budgetData, isLoading: budgetLoading } = useQuery<DashboardData>({
+    queryKey: dashboardKey,
     enabled: !!user,
   });
 
-  // Fetch credit cards
-  const { data: cardsData } = useQuery<CardsData>({
-    queryKey: ['/api/cards', year, month],
-    queryFn: async () => {
-      const res = await fetch(`/api/cards?year=${year}&month=${month}`, {
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        throw new Error(`${res.status}: ${res.statusText}`);
-      }
-      return await res.json();
-    },
-    enabled: !!user,
-  });
-
-  // Fetch loans
-  const { data: loansData } = useQuery<LoansData>({
-    queryKey: ['/api/loans'],
-    enabled: !!user,
-  });
-
-  const { data: receivablesData } = useQuery<{ receivables: Receivable[] }>({
-    queryKey: ['/api/receivables'],
-    enabled: !!user,
-  });
-
-  // Check if next month budget exists
-  const nextMonth = month === 12 ? 1 : month + 1;
-  const nextYear = month === 12 ? year + 1 : year;
-  const { data: nextMonthBudgetData } = useQuery<BudgetData>({
-    queryKey: ['/api/budgets', nextYear, nextMonth],
-    enabled: !!user,
-    retry: false, // Don't retry if next month doesn't exist
-  });
-
-  // Warm the cache for the previous month so switching back is instant
-  // (next month is already fetched above for the "Create next month" check).
+  // Warm the cache for the previous month so switching back is instant.
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
   useEffect(() => {
-    if (user) queryClient.prefetchQuery({ queryKey: ['/api/budgets', prevYear, prevMonth] });
+    if (user) queryClient.prefetchQuery({ queryKey: ['/api/dashboard', prevYear, prevMonth] });
   }, [user, prevYear, prevMonth]);
 
   const incomes = budgetData?.incomes || [];
@@ -164,9 +129,9 @@ export default function Home() {
     balance: 0,
     need: 0,
   };
-  const cards = cardsData?.cards || [];
-  const loans = loansData?.loans || [];
-  const receivables = receivablesData?.receivables || [];
+  const cards = budgetData?.cards || [];
+  const loans = budgetData?.loans || [];
+  const receivables = budgetData?.receivables || [];
 
   // Calculate KPIs
   const incomeTotal = totals.incomeTotal;
@@ -218,15 +183,14 @@ export default function Home() {
   // Status toggles, deletes and reorders update the cache first (instant UI) and
   // roll back if the server refuses; the affected queries are then refetched for
   // server-computed totals and card limits.
-  const budgetKey = ['/api/budgets', year, month] as const;
-  const cardsKey = ['/api/cards', year, month] as const;
-  const loansKey = ['/api/loans'] as const;
-  const receivablesKey = ['/api/receivables'] as const;
+  // Optimistic updates edit this month's dashboard; every mutation then refreshes all
+  // cached dashboards (cards, loans and receivables appear in every month).
+  const allDashboards = ['/api/dashboard'] as const;
   const order = (items: { id: string }[]) => ({ items: items.map((item, index) => ({ id: item.id, displayOrder: index })) });
 
   const addIncome = useApiMutation<{ source: string; amount: string; recurring: boolean }>({
     request: (data) => apiRequest('POST', `/api/budgets/${year}/${month}/incomes`, data),
-    invalidate: [budgetKey],
+    invalidate: [allDashboards],
     onSuccess: () => setShowAddIncome(false),
     successToast: "Income added successfully",
     errorMessage: "Failed to add income",
@@ -234,7 +198,7 @@ export default function Home() {
 
   const addExpense = useApiMutation<{ label: string; amount: string; recurring: boolean; statementId?: string; linkedLoanId?: string }>({
     request: (data) => apiRequest('POST', `/api/budgets/${year}/${month}/expenses`, data),
-    invalidate: [budgetKey, cardsKey],
+    invalidate: [allDashboards],
     onSuccess: () => setShowAddExpense(false),
     successToast: "Expense added successfully",
     errorMessage: "Failed to add expense",
@@ -242,7 +206,7 @@ export default function Home() {
 
   const addCard = useApiMutation<any>({
     request: (data) => apiRequest('POST', '/api/cards', data),
-    invalidate: [cardsKey],
+    invalidate: [allDashboards],
     onSuccess: () => setShowAddCard(false),
     successToast: "Credit card added successfully",
     errorTitle: "Couldn't save card", // show the server's reason (e.g. due date too far)
@@ -251,7 +215,7 @@ export default function Home() {
 
   const addLoan = useApiMutation<LoanFormData>({
     request: (data) => apiRequest('POST', '/api/loans', data),
-    invalidate: [loansKey, budgetKey],
+    invalidate: [allDashboards],
     onSuccess: () => setShowAddLoan(false),
     successToast: "Loan added successfully",
     errorMessage: "Failed to add loan",
@@ -259,14 +223,14 @@ export default function Home() {
 
   const toggleIncomeStatus = useApiMutation<{ id: string; status: string }>({
     request: ({ id, status }) => apiRequest('PATCH', `/api/incomes/${id}/status`, { status: status === 'done' ? 'pending' : 'done', clientDate: localDateString() }),
-    optimistic: { key: budgetKey, update: toggleStatusIn('incomes') },
-    invalidate: [budgetKey, cardsKey],
+    optimistic: { key: dashboardKey, update: toggleStatusIn('incomes') },
+    invalidate: [allDashboards],
     errorMessage: "Failed to update status",
   });
 
   const updateIncome = useApiMutation<{ id: string; data: { source: string; amount: string; recurring: boolean } }>({
     request: ({ id, data }) => apiRequest('PATCH', `/api/incomes/${id}`, data),
-    invalidate: [budgetKey],
+    invalidate: [allDashboards],
     onSuccess: () => {
       setShowAddIncome(false);
       setEditingIncome(null);
@@ -277,30 +241,30 @@ export default function Home() {
 
   const deleteIncome = useApiMutation<string>({
     request: (id) => apiRequest('DELETE', `/api/incomes/${id}`),
-    optimistic: { key: budgetKey, update: removeFrom('incomes') },
-    invalidate: [budgetKey, cardsKey],
+    optimistic: { key: dashboardKey, update: removeFrom('incomes') },
+    invalidate: [allDashboards],
     successToast: "Income deleted successfully",
     errorMessage: "Failed to delete income",
   });
 
   const reorderIncomes = useApiMutation<Income[]>({
     request: (items) => apiRequest('POST', '/api/incomes/reorder', order(items)),
-    optimistic: { key: budgetKey, update: reorderIn('incomes') },
-    invalidate: [budgetKey],
+    optimistic: { key: dashboardKey, update: reorderIn('incomes') },
+    invalidate: [allDashboards],
     errorMessage: "Failed to reorder incomes",
   });
 
   const toggleExpenseStatus = useApiMutation<{ id: string; status: string }>({
     request: ({ id, status }) => apiRequest('PATCH', `/api/expenses/${id}/status`, { status: status === 'done' ? 'pending' : 'done', clientDate: localDateString() }),
-    optimistic: { key: budgetKey, update: toggleStatusIn('expenses') },
-    invalidate: [budgetKey, cardsKey, loansKey], // card limits and loan paid totals move too
+    optimistic: { key: dashboardKey, update: toggleStatusIn('expenses') },
+    invalidate: [allDashboards], // card limits and loan paid totals move too
     errorTitle: "Cannot mark as paid", // e.g. not enough received balance for a card bill
     errorMessage: "Failed to update status",
   });
 
   const updateExpense = useApiMutation<{ id: string; data: { label: string; amount: string; recurring: boolean } }>({
     request: ({ id, data }) => apiRequest('PATCH', `/api/expenses/${id}`, data),
-    invalidate: [budgetKey, cardsKey, loansKey],
+    invalidate: [allDashboards],
     onSuccess: () => {
       setShowAddExpense(false);
       setEditingExpense(null);
@@ -311,22 +275,22 @@ export default function Home() {
 
   const deleteExpense = useApiMutation<string>({
     request: (id) => apiRequest('DELETE', `/api/expenses/${id}`),
-    optimistic: { key: budgetKey, update: removeFrom('expenses') },
-    invalidate: [budgetKey, cardsKey, loansKey],
+    optimistic: { key: dashboardKey, update: removeFrom('expenses') },
+    invalidate: [allDashboards],
     successToast: "Expense deleted successfully",
     errorMessage: "Failed to delete expense",
   });
 
   const reorderExpenses = useApiMutation<Expense[]>({
     request: (items) => apiRequest('POST', '/api/expenses/reorder', order(items)),
-    optimistic: { key: budgetKey, update: reorderIn('expenses') },
-    invalidate: [budgetKey],
+    optimistic: { key: dashboardKey, update: reorderIn('expenses') },
+    invalidate: [allDashboards],
     errorMessage: "Failed to reorder expenses",
   });
 
   const updateCreditCard = useApiMutation<{ id: string; data: any }>({
     request: ({ id, data }) => apiRequest('PATCH', `/api/cards/${id}`, data),
-    invalidate: [cardsKey],
+    invalidate: [allDashboards],
     onSuccess: () => {
       setShowAddCard(false);
       setEditingCard(null);
@@ -338,22 +302,22 @@ export default function Home() {
 
   const deleteCreditCard = useApiMutation<string>({
     request: (id) => apiRequest('DELETE', `/api/cards/${id}`),
-    optimistic: { key: cardsKey, update: removeFrom('cards') },
-    invalidate: [cardsKey],
+    optimistic: { key: dashboardKey, update: removeFrom('cards') },
+    invalidate: [allDashboards],
     successToast: "Credit card deleted successfully",
     errorMessage: "Failed to delete card",
   });
 
   const reorderCards = useApiMutation<Card[]>({
     request: (items) => apiRequest('POST', '/api/cards/reorder', order(items)),
-    optimistic: { key: cardsKey, update: reorderIn('cards') },
-    invalidate: [cardsKey],
+    optimistic: { key: dashboardKey, update: reorderIn('cards') },
+    invalidate: [allDashboards],
     errorMessage: "Failed to reorder cards",
   });
 
   const updateLoan = useApiMutation<{ id: string; data: LoanFormData }>({
     request: ({ id, data }) => apiRequest('PATCH', `/api/loans/${id}`, data),
-    invalidate: [loansKey, budgetKey],
+    invalidate: [allDashboards],
     onSuccess: () => {
       setShowAddLoan(false);
       setEditingLoan(null);
@@ -364,22 +328,22 @@ export default function Home() {
 
   const deleteLoan = useApiMutation<string>({
     request: (id) => apiRequest('DELETE', `/api/loans/${id}`),
-    optimistic: { key: loansKey, update: removeFrom('loans') },
-    invalidate: [loansKey],
+    optimistic: { key: dashboardKey, update: removeFrom('loans') },
+    invalidate: [allDashboards],
     successToast: "Loan deleted successfully",
     errorMessage: "Failed to delete loan",
   });
 
   const reorderLoans = useApiMutation<Loan[]>({
     request: (items) => apiRequest('POST', '/api/loans/reorder', order(items)),
-    optimistic: { key: loansKey, update: reorderIn('loans') },
-    invalidate: [loansKey],
+    optimistic: { key: dashboardKey, update: reorderIn('loans') },
+    invalidate: [allDashboards],
     errorMessage: "Failed to reorder loans",
   });
 
   const saveReceivable = useApiMutation<{ id?: string; data: ReceivableFormData }>({
     request: ({ id, data }) => (id ? apiRequest('PATCH', `/api/receivables/${id}`, data) : apiRequest('POST', '/api/receivables', data)),
-    invalidate: [receivablesKey],
+    invalidate: [allDashboards],
     onSuccess: () => {
       setShowAddReceivable(false);
       setEditingReceivable(null);
@@ -391,23 +355,23 @@ export default function Home() {
 
   const deleteReceivable = useApiMutation<string>({
     request: (id) => apiRequest('DELETE', `/api/receivables/${id}`),
-    optimistic: { key: receivablesKey, update: removeFrom('receivables') },
-    invalidate: [receivablesKey],
+    optimistic: { key: dashboardKey, update: removeFrom('receivables') },
+    invalidate: [allDashboards],
     successToast: "Deleted",
     errorMessage: "Failed to delete",
   });
 
   const reorderReceivables = useApiMutation<Receivable[]>({
     request: (items) => apiRequest('POST', '/api/receivables/reorder', order(items)),
-    optimistic: { key: receivablesKey, update: reorderIn('receivables') },
-    invalidate: [receivablesKey],
+    optimistic: { key: dashboardKey, update: reorderIn('receivables') },
+    invalidate: [allDashboards],
     errorMessage: "Failed to reorder",
   });
 
   const receivePayment = useApiMutation<{ id: string; amount: string; addAsIncome: boolean }>({
     request: ({ id, amount, addAsIncome }) =>
       apiRequest('POST', `/api/receivables/${id}/payments`, { amount, addAsIncome, year, month, clientDate: localDateString() }),
-    invalidate: [receivablesKey, budgetKey],
+    invalidate: [allDashboards],
     onSuccess: () => setReceivingFrom(null),
     successToast: "Payment recorded",
     errorTitle: "Couldn't record payment",
@@ -416,7 +380,7 @@ export default function Home() {
 
   const applyCashOutPlan = useApiMutation<{ withdrawals: { cardId: string; amount: number }[]; balance: number }>({
     request: ({ withdrawals }) => apiRequest('POST', `/api/budgets/${year}/${month}/cash-out`, { withdrawals, clientDate: localDateString() }),
-    invalidate: [budgetKey, cardsKey],
+    invalidate: [allDashboards],
     onSuccess: () => setShowCashOutPlanner(false),
     successToast: "Cash-out plan applied successfully",
     errorMessage: "Failed to apply cash-out plan",
@@ -424,7 +388,7 @@ export default function Home() {
 
   const resetCashOutPlan = useApiMutation<void>({
     request: () => apiRequest('DELETE', `/api/budgets/${year}/${month}/cash-out`),
-    invalidate: [budgetKey, cardsKey],
+    invalidate: [allDashboards],
     onSuccess: () => setShowCashOutHistory(false),
     successToast: "Cash-out plan reset successfully",
     errorMessage: "Failed to reset cash-out plan",
@@ -433,7 +397,7 @@ export default function Home() {
   const createNextMonth = useApiMutation<void>({
     request: () => apiRequest('POST', `/api/budgets/${year}/${month}/create-next`),
     // The cached next-month query still says "doesn't exist": refetch budgets and statements.
-    invalidate: [['/api/budgets'], ['/api/cards']],
+    invalidate: [allDashboards],
     onSuccess: () => handleNextMonth(),
     successToast: "Next month created with recurring items",
     errorMessage: "Failed to create next month",
@@ -693,7 +657,7 @@ export default function Home() {
             </div>
 
             {/* Create Next Month - only show once we know next month doesn't exist */}
-            {nextMonthBudgetData?.exists === false && (
+            {budgetData && !budgetData.nextMonthExists && (
               <div className="flex justify-center">
                 <Button
                   variant="outline"

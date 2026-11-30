@@ -16,8 +16,6 @@ import Settings from "../client/src/pages/settings";
 const now = new Date();
 const year = now.getFullYear();
 const month = now.getMonth() + 1;
-const nextYear = month === 12 ? year + 1 : year;
-const nextMonth = month === 12 ? 1 : month + 1;
 
 const user = { id: "u1", email: "demo@example.com", firstName: "Demo", lastName: "User", currencyCode: "PKR" };
 const budgetMonth = {
@@ -31,16 +29,19 @@ const budgetMonth = {
   cardStatements: [],
   totals: { incomeTotal: 90000, cardsTotal: 0, nonCardExpensesTotal: 60000, totalExpenses: 60000, afterCardPayments: 90000, balanceUsed: 0, balance: 70000, need: 0 },
 };
-const signedIn: [unknown[], unknown][] = [
-  [["/api/auth/user"], user],
-  [["/api/budgets", year, month], budgetMonth],
-  [["/api/budgets", nextYear, nextMonth], { ...budgetMonth, exists: false, budget: null, incomes: [], expenses: [] }],
-  [["/api/cards", year, month], { cards: [{ id: "c1", nickname: "Js bank", last4: "2727", statementDay: 27, dueDay: 17, dayDifference: 20, firstStatementDate: "2026-11-27", billingCycleDays: 30, totalLimit: "250000.00", availableLimit: "880.15", displayOrder: 0 }] }],
-  [["/api/loans"], { loans: [
+const dashboard = {
+  ...budgetMonth,
+  nextMonthExists: false,
+  cards: [{ id: "c1", nickname: "Js bank", last4: "2727", statementDay: 27, dueDay: 17, dayDifference: 20, firstStatementDate: "2026-11-27", billingCycleDays: 30, totalLimit: "250000.00", availableLimit: "880.15", displayOrder: 0 }],
+  loans: [
     { id: "l1", name: "chand bhai", loanType: "PERSON", totalAmount: "100000.00", paidAmount: "20000.00", installmentAmount: null, nextDueDate: null, displayOrder: 0 },
     { id: "l2", name: "Car", loanType: "BANK", totalAmount: null, paidAmount: "0.00", installmentAmount: "16550.00", nextDueDate: "2026-12-15", displayOrder: 1 },
-  ] }],
-  [["/api/receivables"], { receivables: [{ id: "r1", name: "Ali", totalAmount: "50000.00", receivedAmount: "20000.00", promisedDate: "2026-01-01", displayOrder: 0 }] }],
+  ],
+  receivables: [{ id: "r1", name: "Ali", totalAmount: "50000.00", receivedAmount: "20000.00", promisedDate: "2026-01-01", displayOrder: 0 }],
+};
+const signedIn: [unknown[], unknown][] = [
+  [["/api/auth/user"], user],
+  [["/api/dashboard", year, month], dashboard], // one request for the whole month (F-012)
 ];
 
 function render(Page: ComponentType, path: string, seed: [unknown[], unknown][] = []) {

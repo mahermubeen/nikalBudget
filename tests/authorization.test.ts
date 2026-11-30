@@ -289,3 +289,14 @@ describe("CSRF defence (Origin / Fetch Metadata)", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe("dashboard isolation (F-012)", () => {
+  it("shows only the caller's cards, loans and receivables", async () => {
+    const res = await attacker.get("/api/dashboard/2026/1");
+    expect(res.status).toBe(200);
+    const ids = [...res.body.cards, ...res.body.loans, ...res.body.receivables].map((x: any) => x.id);
+    expect(ids).not.toContain(v.card);
+    expect(ids).not.toContain(v.loan);
+    expect(ids).not.toContain(v.receivable);
+  });
+});

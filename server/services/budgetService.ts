@@ -78,6 +78,29 @@ export class BudgetService {
     };
   }
 
+  /**
+   * Everything the dashboard shows for a month, in one response (audit finding F-012):
+   * the month view plus cards, loans, receivables and whether next month exists.
+   * The reads run in parallel next to the database.
+   */
+  async getDashboard(userId: string, year: number, month: number) {
+    const next = nextMonthOf({ year, month });
+    const [monthView, cards, loans, receivables, nextBudget] = await Promise.all([
+      this.getMonth(userId, year, month),
+      this.storage.getCreditCards(userId),
+      this.storage.getLoans(userId),
+      this.storage.getReceivables(userId),
+      this.storage.getBudget(userId, next.year, next.month),
+    ]);
+    return {
+      ...monthView,
+      cards: cards.map((card) => ({ ...card, availableLimit: card.availableLimit || "0" })),
+      loans,
+      receivables,
+      nextMonthExists: Boolean(nextBudget),
+    };
+  }
+
   /** A card's statements, newest first. Read-only. */
   async listCardStatements(userId: string, cardId: string): Promise<CardStatement[]> {
     const card = await this.storage.getCardById(userId, cardId);

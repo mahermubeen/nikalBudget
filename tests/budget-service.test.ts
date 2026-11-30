@@ -476,3 +476,30 @@ describe("cash-outs stay linked to their card (F-003)", () => {
     expect(await cardLimit(id)).toBe("1000.00");
   });
 });
+
+describe("dashboard in one request (F-012)", () => {
+  it("returns the month, cards, loans, receivables and whether next month exists", async () => {
+    const cardId = await newCard("Dash Card", "700");
+    await me.post("/api/loans").send({ loanType: "PERSON", name: "Dash Loan", totalAmount: "100" });
+    await me.post("/api/receivables").send({ name: "Dash Friend", totalAmount: "50" });
+    await me.post("/api/budgets/2038/1/incomes").send({ source: "Dash Pay", amount: "10" });
+    await me.post("/api/budgets/2038/1/create-next");
+
+    const res = await me.get("/api/dashboard/2038/1");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ exists: true, nextMonthExists: true });
+    expect(res.body.incomes.map((i: any) => i.source)).toContain("Dash Pay");
+    expect(res.body.cards.find((c: any) => c.id === cardId).availableLimit).toBe("700.00");
+    expect(res.body.loans.map((l: any) => l.name)).toContain("Dash Loan");
+    expect(res.body.receivables.map((r: any) => r.name)).toContain("Dash Friend");
+    expect(res.body.totals).toHaveProperty("balance");
+
+    const empty = await me.get("/api/dashboard/2039/6");
+    expect(empty.body).toMatchObject({ exists: false, nextMonthExists: false, incomes: [], expenses: [] });
+  });
+
+  it("validates the month and requires a session", async () => {
+    expect((await me.get("/api/dashboard/2038/13")).status).toBe(400);
+    expect((await request(await createApp()).get("/api/dashboard/2038/1")).status).toBe(401);
+  });
+});
