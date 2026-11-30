@@ -22,6 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatCurrency } from "@/lib/currency";
+import { sumAmounts } from "@shared/money";
 import { createDateString, localDateString } from "@/lib/dateUtils";
 import { Loader2, TrendingDown, Wallet, CreditCard, Calculator, ArrowRight } from "lucide-react";
 import { useApiMutation, toggleStatusIn, removeFrom, reorderIn } from "@/hooks/useApiMutation";
@@ -177,10 +178,8 @@ export default function Home() {
   const need = totals.need;
 
   // Determine what type of expense the "need" is for
-  // Mirrors computeTotals() in server/routes.ts
-  const pendingCardBills = expenses
-    .filter(exp => exp.kind === 'CARD_BILL' && exp.status === 'pending')
-    .reduce((sum, exp) => sum + parseFloat(exp.amount || '0'), 0);
+  // Mirrors computeTotals() in server/budgetMath.ts
+  const pendingCardBills = sumAmounts(expenses.filter(exp => exp.kind === 'CARD_BILL' && exp.status === 'pending'));
 
 
   // Determine if need is for card bills or non-card expenses
@@ -188,9 +187,7 @@ export default function Home() {
   const expenseTypeText = needIsForCards ? 'card expenses' : 'non-card expenses';
 
   // Calculate actual total withdrawn from incomes for accuracy (fixes stale balanceUsed issue)
-  const totalWithdrawn = incomes
-    .filter(inc => inc.source.startsWith('Cash-out –'))
-    .reduce((sum, inc) => sum + parseFloat(inc.amount), 0);
+  const totalWithdrawn = sumAmounts(incomes.filter(inc => inc.source.startsWith('Cash-out –')));
 
   // Month navigation
   const handlePreviousMonth = () => {

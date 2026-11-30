@@ -1,14 +1,10 @@
 // Pure budget calculations (no I/O), shared by routes and unit tests.
 
-function toNumber(value: unknown): number {
-  if (value === null || value === undefined || value === "") return 0;
-  const parsed = parseFloat(String(value));
-  return isNaN(parsed) ? 0 : parsed;
-}
+import { fromCents, toCents } from "@shared/money";
 
-export function sumAmounts(items: { amount: unknown }[]): number {
-  return items.reduce((sum, item) => sum + toNumber(item.amount), 0);
-}
+export { sumAmounts } from "@shared/money";
+
+const centsOf = (items: readonly { amount: unknown }[]) => items.reduce((sum, item) => sum + toCents(item.amount), 0);
 
 /** Dashboard KPIs for one month. */
 export function computeTotals(
@@ -16,30 +12,39 @@ export function computeTotals(
   expenses: { amount: unknown; status: string; kind: string }[],
   budget: { balanceUsed: unknown },
 ) {
+  // All arithmetic in integer cents (F-004); converted to amounts once, at the end.
   const isCard = (e: { kind: string }) => e.kind === "CARD_BILL";
-  const incomeTotal = sumAmounts(incomes);
-  const paidIncomeTotal = sumAmounts(incomes.filter((i) => i.status === "done"));
-  const cardsTotal = sumAmounts(expenses.filter(isCard));
-  const paidCardExpenses = sumAmounts(expenses.filter((e) => isCard(e) && e.status === "done"));
-  const paidNonCardExpenses = sumAmounts(expenses.filter((e) => !isCard(e) && e.status === "done"));
-  const nonCardExpensesTotal = sumAmounts(expenses.filter((e) => !isCard(e)));
-  const pendingNonCardExpenses = sumAmounts(expenses.filter((e) => !isCard(e) && e.status === "pending"));
-  const pendingCardBills = sumAmounts(expenses.filter((e) => isCard(e) && e.status === "pending"));
-  const totalExpenses = sumAmounts(expenses);
+  const income = centsOf(incomes);
+  const paidIncome = centsOf(incomes.filter((i) => i.status === "done"));
+  const cards = centsOf(expenses.filter(isCard));
+  const paidCards = centsOf(expenses.filter((e) => isCard(e) && e.status === "done"));
+  const paidNonCard = centsOf(expenses.filter((e) => !isCard(e) && e.status === "done"));
+  const nonCard = centsOf(expenses.filter((e) => !isCard(e)));
+  const pendingNonCard = centsOf(expenses.filter((e) => !isCard(e) && e.status === "pending"));
+  const pendingCardBills = centsOf(expenses.filter((e) => isCard(e) && e.status === "pending"));
+  const total = centsOf(expenses);
 
   // Uses all card bills (paid or not) so the figure doesn't move when bills are marked paid.
-  const afterCardPayments = incomeTotal - cardsTotal;
-  const balanceUsed = toNumber(budget.balanceUsed);
+  const afterCards = income - cards;
   // Balance: income actually received minus everything actually paid.
-  const balance = paidIncomeTotal - paidCardExpenses - paidNonCardExpenses;
+  const balance = paidIncome - paidCards - paidNonCard;
 
   // Need: cover pending card bills first, then other pending expenses.
   let need = 0;
   if (pendingCardBills > 0 && balance < pendingCardBills) {
     need = pendingCardBills - balance;
-  } else if (pendingNonCardExpenses > 0) {
-    need = Math.max(0, pendingNonCardExpenses - (balance - pendingCardBills));
+  } else if (pendingNonCard > 0) {
+    need = Math.max(0, pendingNonCard - (balance - pendingCardBills));
   }
 
-  return { incomeTotal, cardsTotal, nonCardExpensesTotal, totalExpenses, afterCardPayments, balanceUsed, balance, need };
+  return {
+    incomeTotal: fromCents(income),
+    cardsTotal: fromCents(cards),
+    nonCardExpensesTotal: fromCents(nonCard),
+    totalExpenses: fromCents(total),
+    afterCardPayments: fromCents(afterCards),
+    balanceUsed: fromCents(toCents(budget.balanceUsed)),
+    balance: fromCents(balance),
+    need: fromCents(need),
+  };
 }

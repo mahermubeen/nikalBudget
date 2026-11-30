@@ -1,4 +1,5 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { sumAmounts } from "@shared/money";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Loader2, AlertCircle, Trash2, History } from "lucide-react";
@@ -32,7 +33,7 @@ export function CashOutHistory({
   const cashOutIncomes = incomes.filter(inc => inc.source.startsWith('Cash-out –'));
 
   // Calculate total cash-out from actual income items (not from balanceUsed prop which can be stale)
-  const totalCashOut = cashOutIncomes.reduce((sum, inc) => sum + parseFloat(inc.amount), 0);
+  const totalCashOut = sumAmounts(cashOutIncomes);
   const hasActivePlan = totalCashOut > 0;
 
   // Calculate the actual before balance (beforeBalance already includes cash-out, so subtract it)

@@ -1,4 +1,5 @@
 import { useMemo, useCallback } from "react";
+import { sumAmounts } from "@shared/money";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -231,7 +232,7 @@ function SortableIncomeItem({ income, currencyCode, pendingStatusId, deletingId,
 }
 
 export function IncomeList({ incomes, currencyCode, onAdd, onToggleStatus, onEdit, onDelete, onReorder, pendingStatusId, deletingId, isAnyMutationPending }: IncomeListProps) {
-  const total = useMemo(() => incomes.reduce((sum, inc) => sum + parseFloat(inc.amount || '0'), 0), [incomes]);
+  const total = useMemo(() => sumAmounts(incomes), [incomes]);
 
   // Hooks must be called at the top level, not inside useMemo
   const sensors = useSensors(
